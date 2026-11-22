@@ -1,0 +1,49 @@
+{{- /*
+Autoscaling, per service, on when lembos.autoscaling says so. The Portal needs sticky sessions once it has more than
+one replica, and every replica of Identity and the Orchestrator applies migrations at startup.
+*/ -}}
+{{- range $component := list "identity" "orchestrator" "portal" "worker" }}
+{{- $values := index $.Values $component }}
+{{- $ctx := dict "root" $ "component" $component }}
+{{- with $values.autoscaling }}
+{{- /* KEDA renders its own HorizontalPodAutoscaler for the Worker; two would fight over the replica count. */}}
+{{- if and (include "lembos.autoscaling" $ctx) (not (and (eq $component "worker") (eq (default "hpa" .scaler) "keda"))) }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "lembos.componentName" $ctx }}
+  minReplicas: {{ .minReplicas }}
+  maxReplicas: {{ .maxReplicas }}
+  metrics:
+    {{- with .targetCPUUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ . }}
+    {{- end }}
+    {{- with .targetMemoryUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ . }}
+    {{- end }}
+  {{- with .behavior }}
+  behavior:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,27 @@
+{{- /*
+The volume step transcripts are kept on in simple mode. A claim of its own rather than one made with the pod, as
+the Worker's workspace is: the Worker's holds caches, and this holds the record of what every step printed.
+*/ -}}
+{{- if eq (include "lembos.transcripts.mode" .) "simple" }}
+{{- $ctx := dict "root" . "component" "orchestrator" -}}
+{{- $persistence := .Values.transcripts.simple.persistence -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}-transcripts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+  annotations:
+    # Left by `helm uninstall`, like the Secrets the setup job makes: what is on it is encrypted under a key ring
+    # those Secrets protect, and is the only record of what the platform's tool steps did.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [{{ $persistence.accessMode }}]
+  {{- with $persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $persistence.size }}
+{{- end }}

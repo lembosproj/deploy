@@ -1,0 +1,151 @@
+# The chart's alerts against series shaped like the pipeline's, rendered with the defaults for a release called
+# lembos in the lembos namespace. CI strips the annotations before running these, so each test pins what decides
+# whether an alert fires — its expression, its `for`, its labels — and `promtool check rules` checks the wording.
+# Each alert also has the case it must stay quiet for, beside the one it fires for.
+
+rule_files:
+  - rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # A dispatcher that cannot start triggers lets the age climb; a healthy one holds it at seconds. Another
+  # release's dispatcher is its own release's business.
+  - name: triggers owed
+    interval: 1m
+    input_series:
+      - series: lembos_workflow_triggers_oldest_age_seconds{k8s_namespace_name="lembos",service_name="orchestrator"}
+        values: 0+60x20 0x20
+      - series: lembos_workflow_triggers_oldest_age_seconds{k8s_namespace_name="lembos",service_name="identity"}
+        values: 2x40
+      - series: lembos_workflow_triggers_oldest_age_seconds{k8s_namespace_name="other",service_name="orchestrator"}
+        values: 0+60x40
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LembosWorkflowTriggersOwed
+      - eval_time: 16m
+        alertname: LembosWorkflowTriggersOwed
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: lembos, service_name: orchestrator}
+      - eval_time: 25m
+        alertname: LembosWorkflowTriggersOwed
+
+  # Waiting with nothing taken fires — on a queue polled once and no more, and on one never polled at all, a
+  # fleet's check queue as much as its tool queue. Waiting while tasks are still being taken is a burst being worked
+  # through, and a queue that is not the platform's is somebody else's.
+  - name: work waiting
+    interval: 1m
+    input_series:
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution-modules"}
+        values: 0+60x30
+      - series: poll_success{job="temporal",taskqueue="execution-modules"}
+        values: 5x30
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="identity-sync"}
+        values: 0+60x30
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution-helm"}
+        values: 0+60x30
+      - series: poll_success{job="temporal",taskqueue="execution-helm"}
+        values: 0+1x30
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution-helm-checks"}
+        values: 0+60x30
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="someone-else"}
+        values: 0+60x30
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LembosWorkWaiting
+      - eval_time: 16m
+        alertname: LembosWorkWaiting
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: lembos, taskqueue: execution-modules}
+          - exp_labels: {severity: critical, namespace: lembos, taskqueue: identity-sync}
+          - exp_labels: {severity: critical, namespace: lembos, taskqueue: execution-helm-checks}
+
+  # One failed sync counts for the failure window, and is told once the `for` has passed. A refusal is told the
+  # same way, under its own outcome.
+  - name: directory sync failed
+    interval: 1m
+    input_series:
+      - series: lembos_directory_sync_failures_total{k8s_namespace_name="lembos",outcome="failed"}
+        values: 0x15 1x70
+      - series: lembos_directory_sync_failures_total{k8s_namespace_name="lembos",outcome="refused"}
+        values: 0x85
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: LembosDirectorySyncFailing
+      - eval_time: 32m
+        alertname: LembosDirectorySyncFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: lembos, outcome: failed}
+      - eval_time: 80m
+        alertname: LembosDirectorySyncFailing
+
+  # No success seen for an hour, on any pod, is stale — but the freshest success any pod saw is what counts.
+  - name: directory sync stale
+    interval: 1m
+    input_series:
+      - series: lembos_directory_sync_last_success_age_seconds{k8s_namespace_name="lembos",k8s_pod_name="worker-a"}
+        values: 0+60x100
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: LembosDirectorySyncFailing
+      - eval_time: 77m
+        alertname: LembosDirectorySyncFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: lembos, outcome: stale}
+
+  - name: directory sync fresh on another pod
+    interval: 1m
+    input_series:
+      - series: lembos_directory_sync_last_success_age_seconds{k8s_namespace_name="lembos",k8s_pod_name="worker-a"}
+        values: 0+60x100
+      - series: lembos_directory_sync_last_success_age_seconds{k8s_namespace_name="lembos",k8s_pod_name="worker-b"}
+        values: 0+60x14 0+60x14 0+60x14 0+60x14 0+60x14 0+60x14 0+60x10
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: LembosDirectorySyncFailing
+
+  # A crash loop restarts at least every five minutes and fires once it has for the `for`; one restart does not,
+  # and the release's other workloads are not the platform's services.
+  - name: pods restarting
+    interval: 1m
+    input_series:
+      - series: k8s_container_restarts{k8s_namespace_name="lembos",k8s_deployment_name="lembos-portal",k8s_pod_name="lembos-portal-0"}
+        values: 0x4 1x4 2x4 3x4 4x4 5x4 6x4 7x4
+      - series: k8s_container_restarts{k8s_namespace_name="lembos",k8s_deployment_name="lembos-orchestrator",k8s_pod_name="lembos-orchestrator-0"}
+        values: 0x4 1x35
+      - series: k8s_container_restarts{k8s_namespace_name="lembos",k8s_deployment_name="lembos-temporal",k8s_pod_name="lembos-temporal-0"}
+        values: 0+1x40
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: LembosPodsRestarting
+      - eval_time: 21m
+        alertname: LembosPodsRestarting
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: lembos, k8s_deployment_name: lembos-portal}
+
+  # Fewer ready than asked for, for longer than a rollout is given, fires and clears with the pods. A scale-up
+  # still starting does not, and nor does a Deployment scaled to zero on purpose.
+  - name: service unavailable
+    interval: 1m
+    input_series:
+      - series: k8s_deployment_desired{k8s_namespace_name="lembos",k8s_deployment_name="lembos-orchestrator"}
+        values: 1x40
+      - series: k8s_deployment_available{k8s_namespace_name="lembos",k8s_deployment_name="lembos-orchestrator"}
+        values: 1x5 0x20 1x14
+      - series: k8s_deployment_desired{k8s_namespace_name="lembos",k8s_deployment_name="lembos-worker"}
+        values: 2x5 3x34
+      - series: k8s_deployment_available{k8s_namespace_name="lembos",k8s_deployment_name="lembos-worker"}
+        values: 2x10 3x29
+      - series: k8s_deployment_desired{k8s_namespace_name="lembos",k8s_deployment_name="lembos-portal"}
+        values: 0x40
+      - series: k8s_deployment_available{k8s_namespace_name="lembos",k8s_deployment_name="lembos-portal"}
+        values: 0x40
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LembosServiceUnavailable
+      - eval_time: 17m
+        alertname: LembosServiceUnavailable
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: lembos, k8s_deployment_name: lembos-orchestrator}
+      - eval_time: 30m
+        alertname: LembosServiceUnavailable

@@ -1,0 +1,22 @@
+# Copy to terraform.tfvars and fill in. The two secrets, mail_password and cloudflare_api_token, go in a file of their
+# own that only you read, such as secrets.auto.tfvars (README.md, Before you start).
+
+domain = "lembos.example.com"
+
+mail = {
+  url          = "smtp://smtp-relay.brevo.com:587"
+  username     = "your-login@smtp-brevo.com"
+  from_address = "no-reply@example.com"
+}
+
+# Uncomment to make *.<domain> in Cloudflare. Otherwise point it at the ingress_ip output yourself.
+# cloudflare = { zone = "example.com" }
+
+# Where Let's Encrypt writes about expiring certificates.
+# acme_email = "you@example.com"
+
+# For the Azure sample in this subscription (values.yaml, sampleData).
+# worker_roles = [
+#   { role = "Contributor" },
+#   { role = "User Access Administrator" },
+# ]

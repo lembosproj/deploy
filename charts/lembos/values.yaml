@@ -1,0 +1,1190 @@
+# Lembos — Helm values. The `platform` section is the platform's configuration contract, distributed to the
+# components as the platform's app host distributes it. In a GitOps repository, no secret is written here: see
+# `secrets` and `certificates`.
+
+# -- The release's shape, `simple` or `high-available`, and the default for everything below that does not state
+# its own; the chart README's "Install mode" says what each gives. A high-available install refuses a simple
+# dependency: one PostgreSQL pod under two of everything else is still one pod away from an outage.
+installMode: simple
+
+# -- Overrides the chart name in resource names.
+nameOverride: ""
+# -- Overrides the full resource-name prefix (default: <release>-lembos, or <release> when it contains "lembos").
+fullnameOverride: ""
+# -- Labels added to every resource.
+commonLabels: {}
+
+global:
+  # -- The DNS zone every published component is addressed under: identity.<domain>, portal.<domain>, …
+  # The OIDC issuer, redirect URIs and CORS origins are all derived from these names, so they must be the
+  # names a browser uses.
+  domain: lembos.example.com
+  # -- The scheme browsers use. Leave https: Identity refuses OpenID Connect requests that did not arrive
+  # over HTTPS, so TLS has to terminate at the ingress or gateway in front of it.
+  publicScheme: https
+  # -- The port browsers use, when it is not the scheme's default, such as an ingress published on 8433 on a
+  # laptop. Every origin the chart derives carries it: the OIDC issuer, redirect URIs, CORS origins, and the
+  # address the services call Identity at, so the ingress has to answer on it from inside the cluster too.
+  publicPort: ~
+  # -- ASPNETCORE_ENVIRONMENT for every service. Anything but Development makes the key-protection
+  # certificates and the signing key required, which is the point.
+  environment: Production
+  # -- The cluster's DNS domain, as the kubelet's `--cluster-domain` has it. Each service accepts requests
+  # only under its public hostname and its Service's names, and a Service's fully qualified name ends in this.
+  clusterDomain: cluster.local
+
+  image:
+    # -- Registry the platform's five images are pulled from.
+    registry: ghcr.io
+    # -- Tag for the platform's five images. Defaults to the chart's appVersion.
+    tag: ""
+    pullPolicy: IfNotPresent
+  imagePullSecrets: []
+
+  # -- Annotations and labels added to every Lembos service pod.
+  podAnnotations: {}
+  podLabels: {}
+
+  # -- Pod security context for the service pods and the setup job. 1654 is the non-root `app` user the chiseled
+  # .NET images ship with.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1654
+    runAsGroup: 1654
+    fsGroup: 1654
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Container security context for the service containers and the setup job.
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  # -- Host aliases for every Lembos pod. Useful when the public hostnames do not resolve inside the cluster:
+  # the services call Identity at its public origin, because that origin is the token issuer they validate.
+  hostAliases: []
+
+  # -- Where the services take X-Forwarded-* headers from: the pod CIDR the ingress controller runs in
+  # (`knownNetworks`) or its fixed addresses (`knownProxies`). The headers set the client address Identity
+  # rate-limits by, so any other source could claim any address. Required outside Development. `trustAnySource`
+  # is right only where network policies already admit nothing but the controller to the listeners.
+  forwardedHeaders:
+    knownNetworks: []
+    knownProxies: []
+    trustAnySource: false
+
+  # -- A Secret or ConfigMap holding extra CA certificates (PEM files) the services should trust — needed when
+  # the ingress certificate is issued by a private CA, since the services reach Identity through it.
+  trustedCertificates:
+    secretName: ""
+    configMapName: ""
+    # -- Which keys to mount. Empty mounts them all; name the certificate when the Secret also holds a key.
+    keys: []
+
+  # -- OpenTelemetry export. Empty endpoint means nothing is exported.
+  otel:
+    endpoint: ""
+    protocol: grpc
+    headers: ""
+
+# ── The platform contract ──
+#
+# Mirrors the platform's PlatformConfig. Its documentation explains each setting; the comments here say only
+# where a chart differs.
+platform:
+  userManagement:
+    # -- SelfManaged (administrators invite people) or DirectorySourced (an external directory decides).
+    mode: SelfManaged
+    # -- The built-in role a person starts with, invited or provisioned by the directory: None, Viewer, Contributor or
+    # Maintainer. Where `directory.roleBindings` hand roles to the directory, membership confers it beside them.
+    defaultRole: Viewer
+    bootstrapAdmin:
+      # -- The administrator seeded on first start, in Identity and the Orchestrator under one identifier.
+      # The password is a secret: `secrets.identityAdminPassword`.
+      email: admin@lembos.local
+    secondFactor:
+      # -- Whether an account holding the Administrator role needs an authenticator app to sign in with its
+      # password. null decides by `global.environment`: on, except in Development. Without one, an
+      # administrator's password sign-in goes to setting one up and reaches nothing else.
+      requiredForAdministrators: null
+
+  # -- Only consulted when userManagement.mode is DirectorySourced.
+  directory:
+    # -- The `integrations.signIn` entry the directory is read through; its type decides which directory, read from
+    # the same instance people sign in at.
+    provider: GitHub
+    # -- The roster: for GitHub the organisations, comma-separated; for GitLab a group's full path; for Entra a
+    # group's object id; for Okta a group's name. Each as its sign-in names it, because every sign-in is checked
+    # against it.
+    group: ""
+    # -- The `integrations.credentials` entry the directory is read with: a GitHubApp, GitLabToken, EntraApp or
+    # OktaToken. The Worker holds no secret for it: it asks the Orchestrator for a token per read.
+    credential: ""
+    # -- Where in the directory's records a person's address and name are: per field, an ordered list of field
+    # paths (`mail`, `profile.email`) whose first holding text wins. Empty keeps the directory's own.
+    attributes:
+      email: []
+      name: []
+    syncInterval: "00:15:00"
+    # -- Directory group → built-in role (Contributor, Maintainer, Administrator); for GitHub the group is a team's
+    # slug. Empty keeps roles the platform's own; the first binding hands that authority to the directory for
+    # everybody.
+    roleBindings: {}
+    deprovisioning:
+      minimumRosterForRatio: 10
+      maxRatio: 0.2
+      maxAbsolute: 5
+
+  integrations:
+    # -- The providers people sign in through, keyed by the name accounts are linked by. Each entry's `type` is
+    # GitHub, GitLab, Entra, Okta, Keycloak, Auth0, Google or Generic, and needs: GitLab `url` (gitlab.com when
+    # unset), Entra `tenantId`, Okta and Auth0 `url`, Keycloak `url` and `realm`, Generic `issuer`. Optional on
+    # any: `displayName`, `subjectClaim`, `scopes`, `trustsEmailVerification`. Each entry's client is
+    # `secrets.signIn.<name>`.
+    signIn: {}
+    #  GitHub:
+    #    enabled: true
+    #    type: GitHub
+    #  Entra:
+    #    enabled: true
+    #    type: Entra
+    #    tenantId: 00000000-0000-0000-0000-000000000000
+    #    # Which claims a person's address and name are read from, first present wins; the type's own when empty.
+    #    claims:
+    #      email: [email, preferred_username]
+    # -- Credentials the installation declares, keyed by a lower-case name, each with the fields its `type` takes
+    # (the platform's configuration docs list them). Each is the credential `<namespace>/<name>` (`platform` by
+    # default), read-only in the Portal and reconciled on every Orchestrator start. Its secret is
+    # `secrets.credentials.<name>`, which the Orchestrator alone holds. One may be marked `uses.mail`.
+    credentials: {}
+    #  github:
+    #    type: GitHubApp
+    #    appId: "123456"
+    #    uses:
+    #      sourceAccess:
+    #        Git: [https://github.com/acme]
+    #  mail:
+    #    type: SmtpRelay
+    #    url: smtp://smtp.example.org:587
+    #    username: lembos
+    #    uses:
+    #      mail: true
+    #      notifications: true
+
+  workflowTriggers:
+    enabled: true
+    pollInterval: "00:00:01"
+    batchSize: 32
+    leaseDuration: "00:01:00"
+    initialRetryDelay: "00:00:05"
+    maximumRetryDelay: "00:05:00"
+
+  transcripts:
+    # -- How long a step's transcript is kept once the step has ended. "00:00:00" keeps every one. Where they are
+    # kept is `transcripts` below.
+    retention: "90.00:00:00"
+
+  audit:
+    # -- How long an audit entry is kept once it is recorded. "00:00:00" keeps every one, and the table then grows
+    # with every change; the platform's configuration docs say by how much.
+    retention: "365.00:00:00"
+    # -- How many of each entity's newest entries are kept whatever their age, so a quiet entity keeps its history.
+    # Workflows, their group executions and artifacts go with the age alone. 0 keeps none past the age.
+    keepPerEntity: 100
+
+  drift:
+    # -- How old a placement's latest drift check may be before the sweep checks it again. "00:00:00" turns the sweep
+    # off; a person can still ask for a check on the placement's page.
+    interval: "06:00:00"
+
+  sampleData:
+    # -- Seed the Northwind Retail Group sample, once, to try the platform with. Turning it off later removes nothing.
+    enabled: false
+    # -- The cloud it is built in, one at a time: aws or azure. Either gets the same environments and workloads.
+    cloud: aws
+    # -- The domain its people and group addresses are at. Unset keeps northwind.example, which receives no mail, so
+    # nobody can accept an invitation. A domain that does needs an alias for each of the sample's mailboxes, which
+    # the platform's docs/platform-configuration.md lists.
+    emailDomain: ~
+    azure:
+      # -- A real subscription to build the Azure environments in. Unset uses the local emulator, which a cluster has
+      # not got. Reached as a managed identity, which needs Contributor and User Access Administrator.
+      subscriptionId: ~
+      # -- The region the environments are built in, with room for their clusters. Required with a subscriptionId.
+      location: ~
+      # -- The Kubernetes version of their clusters, one AKS offers in that region. Required with a subscriptionId.
+      kubernetesVersion: ~
+      # -- Their nodes' VM size, where the region does not offer the stage's to the subscription. Unset keeps the stage's.
+      nodeVmSize: ~
+      # -- The client id of the managed identity it is reached as: the Terraform module's worker_identity, which the
+      # Worker builds as and the Orchestrator signs in as for the clusters' tokens. Unset uses each pod's own.
+      clientId: ~
+      # -- The identity's tenant. Unset reads it from the workload identity.
+      tenantId: ~
+
+# ── Secrets ──
+#
+# Made by the setup job: from `existingSecret`, else the value here, else the value already in the cluster, else
+# generated. They are never part of the release, so an uninstall or a sync neither removes nor rotates them; the
+# chart README's "The setup job" says why, and its "The release's Secret" lists every key.
+secrets:
+  # -- A Secret you manage, holding all the keys below. When set, nothing in this section is generated.
+  existingSecret: ""
+
+  # -- OAuth client secrets Identity registers and each client authenticates with. Same string on both
+  # sides, which is why the chart, not each service, owns them.
+  clientSecrets:
+    orchestrator: ""
+    portal: ""
+    # -- Temporal's web UI, when it signs people in through Identity (temporal.ui.auth). Letters and digits only:
+    # the UI sends it in Basic auth unencoded, so a '+' or '/' would reach Identity as another secret.
+    temporalUi: ""
+
+  # -- The machine accounts' private keys, PKCS#8 PEM, keyed by client id (`drift-reconciler`, `directory-synchronizer`,
+  # `execution-agent`, `agent-runner`, `portal-watcher`, `notifier`). Each one left out is minted by the setup job,
+  # and its public half is derived for Identity on every run.
+  clientKeys: {}
+
+  # -- Identity's token encryption key: 32 random bytes, base64-encoded.
+  identityEncryptionKey: ""
+  # -- The bootstrap administrator's password. Generated passwords satisfy Identity's password policy.
+  identityAdminPassword: ""
+  # -- The PostgreSQL password, for the simple server or the high-available cluster's owner role. Letters
+  # and digits when generated, because it is spliced into connection strings.
+  postgresPassword: ""
+  # -- The Redis password, for the simple server or redis-ha.
+  redisPassword: ""
+
+  # -- Each sign-in entry's client, by the entry's name: `existingSecret` holding `signin-<name>-client-id`
+  # and `signin-<name>-client-secret` (the name lower-cased), or `clientId` and `clientSecret` inline. Required
+  # for an enabled entry; never generated, because the provider issues them.
+  signIn: {}
+  #  Entra:
+  #    existingSecret: ""
+  #    clientId: ""
+  #    clientSecret: ""
+
+  # -- Each installation credential's secret, by its name: `existingSecret` holding `credential-<name>-secret`, or
+  # `secret` inline. Required for every declared credential but an AwsRole, an AwsAmbient or an SmtpRelay without a
+  # username; never generated, because whoever issued the credential holds it.
+  credentials: {}
+  #  github:
+  #    existingSecret: ""
+  #    secret: ""
+
+
+# ── Certificates and keys ──
+#
+# Four key pairs, each a kubernetes.io/tls Secret, resolved as the secrets are: `existingSecret`, then PEM here, then
+# the cluster's, then self-signed by the setup job, which is right for all four. From cert-manager, give one a long
+# duration and `privateKey.rotationPolicy: Never`: rotating a key-protection certificate makes its key ring unreadable.
+certificates:
+  # -- Signs the tokens Identity issues. Only the private key is used.
+  identitySigning:
+    existingSecret: ""
+    certificate: ""
+    privateKey: ""
+    subject: Lembos Identity Signing
+    validityDays: 3650
+  # -- Encrypts Identity's Data Protection key ring.
+  identityDataProtection:
+    existingSecret: ""
+    certificate: ""
+    privateKey: ""
+    subject: Lembos Data Protection
+    validityDays: 3650
+  # -- Encrypts the Orchestrator's Data Protection key ring — which protects every execution target's
+  # credentials.
+  orchestratorDataProtection:
+    existingSecret: ""
+    certificate: ""
+    privateKey: ""
+    subject: Lembos Orchestrator Data Protection
+    validityDays: 3650
+  # -- Encrypts the Portal's Data Protection key ring, held in Redis beside the tokens it protects.
+  portalDataProtection:
+    existingSecret: ""
+    certificate: ""
+    privateKey: ""
+    subject: Lembos Portal Data Protection
+    validityDays: 3650
+
+# -- The setup job: a pre-install/pre-upgrade hook that makes every Secret above exist before the services
+# start. Its ServiceAccount may create Secrets in the release namespace, and read or patch only the ones it names.
+setup:
+  image:
+    repository: lembosproj/platform/setup
+    tag: ""
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 128Mi}
+
+# ── Publishing ──
+#
+# One Ingress (or HTTPRoute) per published component. Neither internal listener — Identity's or the Orchestrator's —
+# is ever published: each has its own ClusterIP Service and a NetworkPolicy that admits only the platform's own callers.
+ingress:
+  # -- An Ingress per published component.
+  enabled: true
+  className: ""
+  # -- Annotations added to every Ingress, such as a cert-manager issuer. The Portal's long timeouts are its own
+  # (`portal.ingress.annotations`).
+  annotations: {}
+  tls:
+    # -- Terminate TLS at the ingress.
+    enabled: true
+    # -- One Secret for every host (a wildcard certificate). Empty gives each host <host>-tls, which is what
+    # cert-manager's ingress-shim creates when an issuer annotation is set.
+    secretName: ""
+    # -- Have the setup job generate a CA and a wildcard certificate for *.<global.domain>, serve every host
+    # with it, and have the services trust the CA. For local clusters with no cert-manager; browsers need the CA
+    # imported. Kept like every other generated secret.
+    generate: false
+    generateValidityDays: 825
+
+# -- Gateway API HTTPRoutes, as an alternative or in addition to Ingress.
+gateway:
+  enabled: false
+  # -- The Gateway(s) the routes attach to.
+  parentRefs: []
+  #  - name: public
+  #    namespace: gateway-system
+  #    sectionName: https
+  annotations: {}
+  # -- Gateway API timeouts for the routes that carry long-lived WebSockets: the Portal's circuits, and MailPit's live
+  # inbox.
+  # "0s" disables the request timeout where the implementation supports it (GEP-1742).
+  timeouts:
+    request: "0s"
+
+# ── Network policies ──
+networkPolicy:
+  # -- Create a NetworkPolicy per component: everything not listed below is denied, in both directions.
+  create: true
+  # -- Where published traffic comes from: the ingress controller's or gateway's pods. Used for ingress to
+  # the published components and for egress to it — the services call Identity at its public origin. Required: a
+  # wrong namespace times out every request with no error, so the chart refuses to render without one. For example
+  # `{kubernetes.io/metadata.name: ingress-nginx}` for ingress-nginx, `traefik` for Traefik.
+  ingressController:
+    namespaceSelector: {}
+    podSelector: {}
+  # -- DNS. Every pod that dials out gets egress to it.
+  dns:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: kube-system
+    podSelector:
+      matchLabels:
+        k8s-app: kube-dns
+    # -- A DNS cache on each node, which pods ask instead of kube-dns: AKS LocalDNS (169.254.10.11, on from AKS 1.37)
+    # or NodeLocal DNSCache (169.254.20.10). Without this every lookup times out.
+    nodeLocal:
+      enabled: false
+      # -- How the rule reaches it. `cidrs`: an ipBlock in each NetworkPolicy, for most network plugins. `cilium`: a
+      # CiliumNetworkPolicy to the `host` entity, for Cilium, which classes a node's own address as the host and
+      # matches no ipBlock to it (AKS's Azure CNI powered by Cilium among them).
+      mode: cidrs
+      cidrs: ["169.254.10.11/32", "169.254.20.10/32"]
+  # -- HTTPS on 443 to anything outside the cluster: Identity's public origin seen as a load balancer's address,
+  # sign-in providers, credentials' issuers and cloud APIs, Slack and Teams, a transcripts bucket, groups' webhooks.
+  # Narrow it to the egress gateway or proxy when that has a fixed address.
+  externalHttps:
+    cidrs: ["0.0.0.0/0"]
+    ports: [443]
+  # -- Who may reach the Temporal web UI on 8080, as NetworkPolicy peers — an internal ingress controller's
+  # namespace, a VPN or bastion namespace. Empty admits nobody but port-forward.
+  temporalWeb:
+    from: []
+  # -- Where KEDA's operator runs, for `worker.autoscaling.scaler: keda`. Its scalers read the execution queues'
+  # backlog from Temporal's frontend, so the frontend admits it on 7233 when Temporal runs in this release. These are
+  # KEDA's own chart's namespace and labels.
+  kedaOperator:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: keda
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: keda-operator
+  # -- The Worker reaches whatever a blueprint names (module and chart registries, git hosts, cloud APIs, target
+  # clusters on 6443) and webhook endpoints on a port other than 443. All egress by default; replace with
+  # explicit rules to narrow it.
+  workerEgress:
+    - {}
+  # -- Where the Orchestrator and the Worker fetch their own cloud identity when it is not over HTTPS on 443: GKE's
+  # metadata server, or the EKS Pod Identity agent, both on the node. As NetworkPolicy egress rules. See "Cloud
+  # identity" in the README.
+  cloudIdentityEgress: []
+
+# ── Listeners ──
+#
+# Every request a service answers carries a credential — a bearer token, a session cookie, a client secret — so
+# the hop to it is encrypted, the ingress controller's included: the services refuse to start with a plain
+# listener outside Development. The health endpoints are the exception, on a management port of their own.
+listeners:
+  # -- certificates: each service serves HTTPS on 8443 with the certificate below, and every caller — the
+  # ingress controller, the other services — verifies it against its CA. mesh: the services listen in plain
+  # HTTP on 8080 and a service mesh encrypts every hop to the pod; see `mesh`.
+  mode: certificates
+  # -- A kubernetes.io/tls Secret (tls.crt, tls.key, ca.crt) naming every service's Service, from cert-manager
+  # for example. Empty has the setup job issue one, from a CA of its own whose certificate it keeps beside it.
+  existingSecret: ""
+  validityDays: 825
+  # -- Where /health and /alive answer, in plain HTTP, and nothing else does. The probes use it; no Service
+  # publishes it, and the NetworkPolicies admit nobody to it — the kubelet's probes are not subject to them.
+  managementPort: 8081
+  # -- Read in mode: mesh only.
+  mesh:
+    # -- The mesh that encrypts the hops — linkerd, istio, or whatever yours is. Required: the services cannot
+    # see the mesh, so this is the statement they start on.
+    name: ""
+    # -- Labels and annotations every Lembos service pod gets, for a mesh that enrols pods rather than namespaces:
+    # `linkerd.io/inject: enabled` (an annotation), `sidecar.istio.io/inject: "true"` (a label).
+    podLabels: {}
+    podAnnotations: {}
+
+# ── Components ──
+
+identity:
+  # -- Empty follows installMode: 1, or 2 when high-available.
+  replicas: ~
+  # -- Full public hostname. Default: identity.<global.domain>.
+  host: ""
+  image:
+    repository: lembosproj/platform/identity
+    tag: ""
+  # -- The internal listener: the account and mail surface only the platform's own machines are served. A ClusterIP
+  # Service of its own reachable from the Worker alone, never published, and the port Identity checks every such
+  # request arrived on.
+  internalPort: 8430
+  # -- Per-address budgets on the credential paths: `interactive` for sign-in, password reset and passkeys, `token`
+  # for the token endpoint, `client` for one client's token requests, and `refresh` for one client's successful
+  # refreshes, sized for every session the Portal holds. Fixed windows per replica; see "Rate limits" in the README.
+  rateLimit:
+    interactive: {permitLimit: 20, window: "00:01:00"}
+    token: {permitLimit: 120, window: "00:01:00"}
+    client: {permitLimit: 30, window: "00:01:00"}
+    refresh: {permitLimit: 600, window: "00:01:00"}
+  # -- Extra environment, as a list of EnvVar.
+  env: []
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 768Mi}
+  podAnnotations: {}
+  podLabels: {}
+  serviceAccount:
+    annotations: {}
+  # -- A HorizontalPodAutoscaler instead of a fixed replica count. Empty is off.
+  autoscaling:
+    enabled: ~
+    minReplicas: 2
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: ""
+  # -- Empty follows installMode: on when high-available.
+  podDisruptionBudget:
+    enabled: ~
+    minAvailable: 1
+  ingress:
+    enabled: true
+    annotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+orchestrator:
+  # -- Empty follows installMode: 1, or 2 when high-available.
+  replicas: ~
+  host: ""
+  image:
+    repository: lembosproj/platform/orchestrator
+    tag: ""
+  # -- The internal listener: the internal schema, which only the platform's own machines are served — the Worker, and
+  # the Portal's watcher. A ClusterIP Service of its own reachable from those two alone, never published, and the
+  # one port the Orchestrator serves that schema on.
+  internalPort: 8431
+  # -- Per-caller windows for callers outside the platform; the Portal and the platform's own service accounts are
+  # not limited. Fixed windows per principal and replica; see "Rate limits" in the README.
+  rateLimit:
+    # -- What a caller's queries may cost: their summed field cost, each query charged at least 100. At least 5000,
+    # the most one query may cost.
+    queryCost: {permitLimit: 300000, window: "00:01:00"}
+    # -- Changes, counted by root field.
+    mutations: {permitLimit: 120, window: "00:01:00"}
+    # -- Requests from one address answered 401. An address that has spent it is refused before its next token is
+    # sent to Identity to introspect.
+    unauthenticated: {permitLimit: 60, window: "00:01:00"}
+    # -- Client ids left out of the windows, for an integration you have sized: a reporting job, a one-off import.
+    exemptClients: []
+  env: []
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  podAnnotations: {}
+  podLabels: {}
+  # -- For the Orchestrator's own cloud identity, which assumes an AwsRole credential, impersonates a
+  # GcpImpersonation account and reaches a transcripts bucket given no keys. See "Cloud identity" in the README.
+  serviceAccount:
+    annotations: {}
+  # -- A HorizontalPodAutoscaler instead of a fixed replica count. Empty follows installMode.
+  autoscaling:
+    enabled: ~
+    minReplicas: 2
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: ""
+  # -- Empty follows installMode: on when high-available.
+  podDisruptionBudget:
+    enabled: ~
+    minAvailable: 1
+  ingress:
+    enabled: true
+    # -- Annotations for the Orchestrator's Ingress alone. Nothing it publishes is long-lived: its subscriptions are the
+    # internal schema's, on a listener no Ingress reaches, so a controller's default timeouts suit it.
+    annotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+portal:
+  # -- Empty follows installMode: 1, or 2 when high-available. More than one replica needs sticky sessions
+  # at the ingress: a Blazor Server circuit lives in the replica that started it.
+  replicas: ~
+  host: ""
+  image:
+    repository: lembosproj/platform/portal
+    tag: ""
+  # -- Per-address budgets on the Portal's own endpoints: `signIn` for /account/* and the OpenID Connect callbacks,
+  # `hub` for opening a circuit. Fixed windows per replica; see "Rate limits" in the README.
+  rateLimit:
+    signIn: {permitLimit: 60, window: "00:01:00"}
+    hub: {permitLimit: 120, window: "00:01:00"}
+  env: []
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  podAnnotations: {}
+  podLabels: {}
+  serviceAccount:
+    annotations: {}
+  # -- A HorizontalPodAutoscaler instead of a fixed replica count. Empty is off.
+  autoscaling:
+    enabled: ~
+    minReplicas: 2
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: ""
+  # -- Empty follows installMode: on when high-available.
+  podDisruptionBudget:
+    enabled: ~
+    minAvailable: 1
+  ingress:
+    enabled: true
+    # -- The Portal is Blazor Server: every session is a WebSocket circuit, so the proxy's idle timeout must outlast
+    # its keep-alive interval. These ingress-nginx annotations raise its 60s default; other controllers ignore them.
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+worker:
+  # -- Empty follows installMode: 1, or 2 when high-available. Ignored while autoscaling.
+  replicas: ~
+  image:
+    repository: lembosproj/platform/worker
+    tag: ""
+  # -- The most tool steps one pod executes at once — a plan, an apply, a drift check. Beneath it, `capacity`
+  # decides from what the container is using whether another is admitted.
+  maxConcurrentSteps: 4
+  # -- What a pod measures before admitting another step: the container's CPU and memory as fractions of the
+  # limits in `resources`, and the workspace volume's free space. A step held back stays on the Temporal
+  # queue, which is what `autoscaling.scaler: keda` scales the fleet on.
+  capacity:
+    targetCpuUsage: 0.8
+    targetMemoryUsage: 0.8
+    minimumFreeDiskMegabytes: 1024
+    reservedDiskPerStepMegabytes: 512
+  # -- How long a cached provider version or tool version is kept after a step last used it, as a .NET
+  # TimeSpan. Bounds the two caches on the workspace volume.
+  cacheRetention: "30.00:00:00"
+  # -- The liveness sweep (ADR012). A group whose workflow is gone would read as running for ever, so a group
+  # nothing has written to for `quietFor` is checked against Temporal, and settled if nothing runs it. "00:00:00"
+  # for `quietFor` turns the sweep off.
+  liveness:
+    quietFor: "00:10:00"
+    sweepInterval: "00:10:00"
+  # -- Each pod's workspace (tool steps, the pinned Terraform, OpenTofu and Helm binaries, the provider cache) on a
+  # volume claimed with the pod and deleted with it: one per pod, because the caches have one writer, and a volume
+  # rather than an emptyDir, because the provider cache runs to gigabytes.
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClass: ""
+  env: []
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 2Gi}
+  podAnnotations: {}
+  # -- Beside global.podLabels. AKS workload identity reads `azure.workload.identity/use: "true"` here, on the pod.
+  podLabels: {}
+  # -- For the Worker's own cloud identity, which the AwsAmbient, AzureAmbient and GcpAmbient credentials use. See
+  # "Cloud identity" in the README.
+  serviceAccount:
+    annotations: {}
+  # -- Tool steps arrive in bursts — publishing an environment fans out into one per stage — and each holds a
+  # tool process, so the Worker scales on CPU. Needs a metrics server. Empty follows installMode: on when
+  # high-available.
+  autoscaling:
+    enabled: ~
+    # -- `hpa` scales on CPU and memory. `keda` also scales on the steps waiting on the execution queues, which
+    # is what pods holding steps back produce. KEDA needs 2.17 or later.
+    scaler: hpa
+    minReplicas: 2
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: ""
+    keda:
+      # -- Waiting steps per pod before another pod is added.
+      targetQueueSize: 2
+      # -- Waiting steps that wake the fleet from minReplicas; 0 reacts to the first.
+      activationTargetQueueSize: 0
+      pollingInterval: 15
+      cooldownPeriod: 600
+      # -- A TriggerAuthentication in this namespace. Empty uses the one the chart renders from the platform's
+      # Temporal client certificate, or its API key for an external frontend.
+      triggerAuthentication: ""
+    # -- Slow to scale down: a pod removed mid-apply hands its step to another pod, which starts it again.
+    behavior:
+      scaleDown:
+        stabilizationWindowSeconds: 600
+  # -- Empty follows installMode: on when high-available.
+  podDisruptionBudget:
+    enabled: ~
+    minAvailable: 1
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ── Dependencies ──
+#
+# PostgreSQL, Redis and Temporal each take a `mode` (simple, high-available or external) that follows installMode
+# when empty, and only the block it names is read. `redis-ha.enabled` and `temporal-ha.enabled` have to agree with
+# their modes, because Helm renders a dependency from its own values. The values marked "release-prefixed" assume a
+# release called `lembos`; under another name, change them.
+
+postgresql:
+  # -- simple | high-available | external. Empty follows installMode.
+  mode: ""
+  # -- Database names, whichever mode. One database per service (ADR002); Temporal's two are its own.
+  databases:
+    identity: identity
+    orchestrator: orchestrator
+
+  # -- One PostgreSQL in the release.
+  simple:
+    image:
+      repository: docker.io/library/postgres
+      tag: "17.6"
+      pullPolicy: IfNotPresent
+    username: postgres
+    # -- Server settings, as `-c name=value` arguments. Temporal holds a pool per datastore on top of the
+    # services' own, so the default of 100 connections is raised.
+    parameters:
+      max_connections: "300"
+    # -- A Secret holding the password under `existingSecretPasswordKey`. Empty uses the release's own,
+    # generated by the setup job.
+    existingSecret: ""
+    existingSecretPasswordKey: postgres-password
+    persistence:
+      enabled: true
+      size: 10Gi
+      storageClass: ""
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 1Gi}
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+
+  # -- A CloudNativePG Cluster with failover, rendered by this chart, with one owner role holding every database. It
+  # needs the CloudNativePG operator, 1.25 or later (the chart README's Prerequisites). Every connection to it is
+  # VerifyFull against the operator's CA.
+  highAvailable:
+    instances: 3
+    # -- The PostgreSQL image the operator runs.
+    imageName: ghcr.io/cloudnative-pg/postgresql:17.6
+    # -- The role the services and Temporal connect as. Its password is the release's postgres-password,
+    # which the setup job copies into the basic-auth Secret CloudNativePG reads.
+    owner: lembos
+    # -- Temporal holds a pool per datastore per service per replica, on top of the services' own; the
+    # default of 100 is exhausted by two Temporal replicas alone.
+    parameters:
+      max_connections: "400"
+    storage:
+      size: 10Gi
+      storageClass: ""
+    resources: {}
+    # -- Spread across nodes. CloudNativePG's own default is zones, which a single-zone cluster cannot satisfy.
+    affinity:
+      topologyKey: kubernetes.io/hostname
+
+  # -- An existing PostgreSQL. The user needs CREATEDB, or the databases must exist: each service migrates
+  # its own at startup, and Temporal creates its two.
+  external:
+    host: ""
+    port: 5432
+    username: ""
+    password: ""
+    existingSecret: ""
+    existingSecretPasswordKey: postgres-password
+    # -- Npgsql's SSL Mode: Require, VerifyCA or VerifyFull. Require encrypts without checking whose
+    # certificate it is; the two Verify modes check it against `ca`, or the system's roots when `ca` names
+    # nothing. Disable, Allow and Prefer are refused outside Development, because the password and every row
+    # would cross the network in clear.
+    sslMode: Require
+    # -- The CA the server's certificate chains to, as a key of a Secret — for example a managed service's bundle.
+    ca:
+      secretName: ""
+      key: ca.crt
+    # -- Appended to both connection strings, e.g. "Maximum Pool Size=50".
+    extraConnectionParameters: ""
+
+redis:
+  # -- simple | high-available | external. Empty follows installMode. high-available is configured under
+  # `redis-ha`.
+  mode: ""
+
+  # -- One Redis in the release. It holds the Portal's Data Protection key ring, so it is persisted.
+  simple:
+    image:
+      repository: docker.io/library/redis
+      tag: "8.2"
+      pullPolicy: IfNotPresent
+    existingSecret: ""
+    existingSecretPasswordKey: redis-password
+    persistence:
+      enabled: true
+      size: 2Gi
+      storageClass: ""
+    resources:
+      requests: {cpu: 50m, memory: 64Mi}
+      limits: {memory: 512Mi}
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+
+  external:
+    host: ""
+    port: 6379
+    # -- Required outside Development, here or in `existingSecret`: the setup job writes an inline one into the
+    # release's Secret.
+    password: ""
+    existingSecret: ""
+    existingSecretPasswordKey: redis-password
+    # -- TLS to the server, verified against `ca` or the system's roots. False is refused outside Development:
+    # the Portal's session tokens and its Data Protection key ring cross this connection.
+    tls: true
+    # -- The CA the server's certificate chains to, as a key of a Secret.
+    ca:
+      secretName: ""
+      key: ca.crt
+
+# -- Redis under Sentinel when redis.mode is high-available, through the redis-ha chart. HAProxy in front always
+# routes to the current primary, so the services keep one host:port, over TLS to HAProxy (`haproxy.tls`).
+redis-ha:
+  # -- true exactly when Redis is high-available (redis.mode, or installMode when that is empty).
+  enabled: false
+  # -- The version redis-ha 4.39.0 is released with, named here so a bump of the dependency cannot move it
+  # unseen; the platform's docs/compatibility.md lists it.
+  image:
+    tag: 8.8.0-alpine
+  replicas: 3
+  auth: true
+  # -- Release-prefixed: the release's own Secret, where the setup job keeps redis-password.
+  existingSecret: lembos-secrets
+  authKey: redis-password
+  haproxy:
+    enabled: true
+    replicas: 2
+    # -- Release-prefixed: the Secret the setup job issues HAProxy's certificate into, and the file in it that
+    # holds the certificate followed by its key.
+    tls:
+      enabled: true
+      secretName: lembos-redis-tls
+      keyName: tls.pem
+      certMountPath: /etc/haproxy-tls/
+  persistentVolume:
+    enabled: true
+    size: 2Gi
+  hardAntiAffinity: true
+
+temporal:
+  # -- simple | high-available | external. Empty follows installMode. high-available is configured under
+  # `temporal-ha`.
+  mode: ""
+
+  # -- Mutual TLS on the frontend of the simple and the high-available Temporal: the setup job issues the
+  # frontend's certificate, the platform's client certificate and the CA both chain to, and the frontend refuses
+  # any caller that does not present the client one. So only the platform's services — and the UI and the
+  # Worker's autoscaler, which present it too — can start, signal or terminate a workflow.
+  tls:
+    # -- A kubernetes.io/tls Secret (tls.crt, tls.key, ca.crt) for the frontend and Temporal's own services,
+    # naming the frontend's Service. Given with `existingClientSecret`, both from one CA; empty issues both.
+    existingSecret: ""
+    # -- A kubernetes.io/tls Secret (tls.crt, tls.key, ca.crt) the platform presents as a client.
+    existingClientSecret: ""
+    validityDays: 825
+
+  # -- Temporal's auto-setup server — the image `aspire start` runs. One process for every Temporal
+  # service; it creates its two databases, applies the schema and registers the `default` namespace on start.
+  simple:
+    image:
+      repository: docker.io/temporalio/auto-setup
+      # Kept equal to the app host's (src/AppHost/Lembos.AppHost/Extensions/TemporalResource.cs).
+      tag: "1.29"
+      pullPolicy: IfNotPresent
+    # -- How long a closed workflow's history is kept in the `default` namespace.
+    retention: 72h
+    # -- Its connections to PostgreSQL. The server runs four services in one process, each with a pool for history
+    # and one for visibility, so it opens up to about eight times maxConns. Empty keeps the image's 20 per pool, which
+    # a small managed server (Azure's Burstable B1ms allows about 50) cannot take: set 5 there.
+    persistence:
+      maxConns: ~
+      maxIdleConns: ~
+    # -- The server's Prometheus metrics: request and persistence latency, task queue backlog, workflow
+    # outcomes. Off unless something scrapes them.
+    metrics:
+      enabled: false
+      port: 8000
+      # -- How a scraper reaches them: ClusterIP for one in the cluster, a LoadBalancer for one beyond it.
+      service:
+        type: ClusterIP
+        annotations: {}
+      # -- Who may scrape them, as NetworkPolicy peers — for example a monitoring namespace. Empty admits nobody.
+      from: []
+    # -- Temporal's dynamic configuration, in its own file format. Every flag defaults to off in the server,
+    # so this is what is on — see src/AppHost/Lembos.AppHost/dynamicconfig/development.yaml.
+    dynamicConfig:
+      frontend.WorkerHeartbeatsEnabled:
+        - value: true
+      frontend.ListWorkersEnabled:
+        - value: true
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 1Gi}
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+
+  # -- An existing Temporal frontend, on the `default` namespace. Outside Development the services refuse to
+  # reach it anonymously: give it a client certificate it verifies, or — for Temporal Cloud — an API key. Either
+  # one is sent over TLS.
+  external:
+    host: ""
+    port: 7233
+    # -- The name the frontend's certificate carries, when it is not `host`.
+    serverName: ""
+    # -- The CA the frontend's certificate chains to, as a key of a Secret. Empty trusts the system's roots,
+    # which is right for Temporal Cloud.
+    ca:
+      secretName: ""
+      key: ca.crt
+    # -- A kubernetes.io/tls Secret the services present as a client: tls.crt and tls.key.
+    clientCertificate:
+      existingSecret: ""
+    # -- A Temporal Cloud API key: inline (the setup job writes it into the release's Secret), or a key of a
+    # Secret you manage.
+    apiKey:
+      value: ""
+      existingSecret: ""
+      key: temporal-api-key
+
+  # -- The web UI, in every mode. It authenticates nobody itself, so it signs people in through Identity, which lets
+  # in Administrators only: anyone the UI admits can read every workflow's inputs and terminate any of them.
+  ui:
+    enabled: true
+    auth:
+      # -- Sign-in through Identity as the `temporal-ui` client, at the UI's hostname (`ingress.host`), where the
+      # UI is published. The chart refuses to publish it without. A UI reached by port-forward signs nobody in, and
+      # Identity neither registers nor lists the client then, since its address would lead nowhere.
+      enabled: true
+    image:
+      repository: docker.io/temporalio/ui
+      # Kept equal to the app host's.
+      tag: "2.53.1"
+      pullPolicy: IfNotPresent
+    resources:
+      requests: {cpu: 25m, memory: 64Mi}
+      limits: {memory: 256Mi}
+    ingress:
+      enabled: false
+      # -- Default: temporal.<global.domain>.
+      host: ""
+      annotations: {}
+
+# -- Temporal when temporal.mode is high-available, through its official chart: frontend, history, matching
+# and worker as separate Deployments, a schema job and the `default` namespace. Raise `server.replicaCount`
+# (or each service's own) for more than one of each.
+temporal-ha:
+  # -- true exactly when Temporal is high-available (temporal.mode, or installMode when that is empty).
+  enabled: false
+  server:
+    # -- The server Temporal's chart 1.8.0 is released with, named for the reason redis-ha.image is. Newer than
+    # temporal.simple's, whose auto-setup image Temporal stopped publishing after 1.29.
+    image:
+      tag: 1.32.2
+    replicaCount: 2
+    # -- Mutual TLS, from the Secret the setup job issues (temporal.tls). The frontend requires the platform's
+    # client certificate; Temporal's own services present this one to it and to each other. Release-prefixed:
+    # the Secret and the frontend's Service name.
+    tls:
+      internode:
+        enabled: true
+        secretName: lembos-temporal-tls
+        serverName: lembos-temporal-ha-frontend
+      frontend:
+        enabled: true
+        secretName: lembos-temporal-tls
+        serverName: lembos-temporal-ha-frontend
+        requireClientAuth: true
+    config:
+      # Fixed for the life of the cluster: changing it later needs a new persistence store.
+      persistence:
+        numHistoryShards: 512
+        datastores:
+          default:
+            sql:
+              pluginName: postgres12
+              databaseName: temporal
+              # -- Release-prefixed: the PostgreSQL Service and port.
+              connectAddr: lembos-postgresql:5432
+              connectProtocol: tcp
+              user: postgres
+              # -- Release-prefixed: the release's own Secret, where the setup job keeps postgres-password.
+              existingSecret: lembos-secrets
+              secretKey: postgres-password
+              # False under a high-available PostgreSQL, which creates the databases itself.
+              createDatabase: true
+              # Per service and replica: four services, two stores.
+              maxConns: 10
+              maxIdleConns: 5
+              maxConnLifetime: 1h
+          visibility:
+            sql:
+              pluginName: postgres12
+              databaseName: temporal_visibility
+              connectAddr: lembos-postgresql:5432
+              connectProtocol: tcp
+              user: postgres
+              existingSecret: lembos-secrets
+              secretKey: postgres-password
+              createDatabase: true
+              maxConns: 10
+              maxIdleConns: 5
+              maxConnLifetime: 1h
+      namespaces:
+        create: true
+        namespace:
+          - name: default
+            retention: 3d
+    dynamicConfig:
+      frontend.WorkerHeartbeatsEnabled:
+        - value: true
+      frontend.ListWorkersEnabled:
+        - value: true
+  # The schema job as an ordinary Job rather than a pre-install hook: a hook runs before the database in
+  # this release exists and would wait for it forever. It retries until PostgreSQL answers.
+  schema:
+    useHelmHooks: false
+  admintools:
+    enabled: false
+    # -- What the schema jobs run, which has to match temporal-ha.server.image.
+    image:
+      tag: 1.32.2
+  # The UI is temporal.ui, the same in every mode.
+  web:
+    enabled: false
+
+# -- Where step transcripts are kept, encrypted by the Orchestrator and read only through it: on a volume the
+# Orchestrator mounts, in an S3-compatible bucket, or in an Azure storage container. A chunk reaches whichever replica
+# answered, so more than one replica on a volume needs ReadWriteMany, and the install refuses anything else.
+transcripts:
+  # -- simple | external. Empty follows installMode.
+  mode: ""
+
+  simple:
+    persistence:
+      size: 10Gi
+      storageClass: ""
+      # -- ReadWriteMany to run more than one Orchestrator replica on it. ReadWriteOnce makes the Orchestrator
+      # roll by Recreate, so the old pod lets the volume go before the new one mounts it.
+      accessMode: ReadWriteOnce
+
+  external:
+    # -- s3 | azureBlob. `s3` takes the settings below, from `bucket` to `externalId`; `azureBlob` takes `azureBlob`.
+    provider: s3
+    # -- Prepended to every key, so the bucket or the container can be shared.
+    prefix: transcripts/
+    bucket: ""
+    # -- The region, for S3 itself; the signing region for an endpoint given in serviceUrl.
+    region: ""
+    # -- The endpoint of a store that is not AWS's — MinIO, Google Cloud Storage (https://storage.googleapis.com).
+    # Empty for S3 itself.
+    serviceUrl: ""
+    # -- Path-style addressing, for the stores that serve no virtual-hosted names — most self-hosted ones.
+    forcePathStyle: false
+    # -- Keys, or both empty to use the Orchestrator pod's own identity (IRSA, EKS Pod Identity), which is the
+    # better answer where there is one. Never committed to a GitOps repository; see `existingSecret`.
+    accessKeyId: ""
+    secretAccessKey: ""
+    # -- A Secret holding transcripts-s3-access-key-id and transcripts-s3-secret-access-key. Takes precedence over
+    # the inline keys.
+    existingSecret: ""
+    # -- A role to assume for the bucket — one in another account, such as the account a landing zone was built in.
+    # Assumed from the keys above where given and the pod's own identity otherwise, and renewed before it expires.
+    # Not an execution target's credential: the bucket is the platform's own, configured here.
+    roleArn: ""
+    # -- The external ID the role's trust policy asks for, where it asks for one.
+    externalId: ""
+    # -- A container in an Azure storage account, reached as the Orchestrator pod's managed identity through AKS
+    # workload identity: set `orchestrator.podLabels` and `orchestrator.serviceAccount.annotations` as "Cloud
+    # identity" in the README says. The identity needs Storage Blob Data Contributor on the container. Account keys
+    # are not offered: an account that accepts them can be read by anybody who holds one.
+    azureBlob:
+      # -- The account's blob endpoint, such as https://acme.blob.core.windows.net.
+      serviceUrl: ""
+      container: ""
+      # -- The managed identity's client ID, where the pod could sign in as more than one. Empty takes the one in
+      # the ServiceAccount's `azure.workload.identity/client-id` annotation.
+      clientId: ""
+    # -- NetworkPolicy egress rules the Orchestrator adds for a bucket not reached over HTTPS on 443 — an
+    # in-cluster MinIO, for example. `networkPolicy.externalHttps` already covers S3 and Google Cloud Storage.
+    egress: []
+
+# -- Who the platform's mail comes from. The relay it leaves through is an `SmtpRelay` installation credential
+# marked `uses.mail`. A relay or `mailpit.enabled` is required outside Development: a platform that cannot send an
+# invitation or a reset cannot let anybody in.
+mail:
+  fromAddress: no-reply@lembos.local
+  fromName: Lembos
+
+# -- A mail catcher, as `aspire start` runs one: the platform's mail lands in MailPit's web UI instead of a
+# mailbox, sent in plain SMTP inside the release. With no relay credential declared, the Orchestrator is told of it as
+# one, `mailpit`, offering email too. Every invitation and password-reset link is readable by anyone who can reach that
+# UI, so the chart refuses to publish it through the ingress outside Development.
+mailpit:
+  enabled: false
+  image:
+    repository: docker.io/axllent/mailpit
+    # Kept equal to the app host's.
+    tag: v1.22.3
+    pullPolicy: IfNotPresent
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+  ingress:
+    # -- Refused outside Development; port-forward to the Service elsewhere.
+    enabled: true
+    # -- Default: mail.<global.domain>.
+    host: ""
+    annotations: {}
+
+# -- The platform's Grafana dashboards, as ConfigMaps Grafana's dashboard sidecar loads; the chart README's "Grafana
+# dashboards" says what pipeline they expect. Off unless asked for: without a sidecar they are inert ConfigMaps.
+grafanaDashboards:
+  enabled: false
+  # -- Where the sidecar looks, when not the release's namespace.
+  namespace: ""
+  # -- The label the sidecar selects on — grafana_dashboard: "1" is its default.
+  labels:
+    grafana_dashboard: "1"
+  # -- The folder the sidecar files them under, for a sidecar that reads folder annotations.
+  annotations:
+    grafana_folder: Lembos
+
+# -- The alerts that mean the platform is not doing its job, as one PrometheusRule for the Prometheus Operator; the
+# chart README's Alerts says what each reads. Off unless asked for, and refused on a cluster without the CRD.
+# Durations are Prometheus's: 90s, 10m, 1h.
+prometheusRules:
+  enabled: false
+  # -- Where the operator looks for rules, when not the release's namespace.
+  namespace: ""
+  # -- On the PrometheusRule, for the Prometheus's ruleSelector. kube-prometheus-stack selects
+  # `release: <its own release name>` unless its ruleSelectorNilUsesHelmValues is false.
+  labels: {}
+  annotations: {}
+  # -- On every alert, beside `severity` and `namespace` (the release's): what an Alertmanager route matches on —
+  # a team, for example.
+  alertLabels: {}
+  # -- On every alert, beside `summary` and `description`: for example a dashboard or runbook link.
+  alertAnnotations: {}
+  # -- What picks out Temporal's server metrics among everything else, as the dashboards' Temporal panels do. Add
+  # `namespace="<temporal namespace>"` where the Temporal server serves more than this platform, whose task
+  # queues could share a name with another's.
+  temporalSelector: 'job="temporal"'
+
+  # -- A trigger — the record that something a service committed needs a workflow — has not been started. Nothing
+  # that crosses services happens meanwhile: no invitation, no role change, no release.
+  triggersOwed:
+    enabled: true
+    severity: critical
+    # -- Ten minutes: twice the longest wait between two tries at starting one (five minutes, the dispatcher's
+    # MaximumRetryDelay), so an outage of Temporal shorter than five minutes — a restart — never reaches it.
+    oldestAge: 10m
+    # -- The age only climbs while a trigger waits; five minutes more is enough to know it is still climbing.
+    for: 5m
+
+  # -- Work waits on one of the Worker's task queues and Temporal has handed none of that queue's tasks to a
+  # poller for as long: no Worker serves the queue, or every pod serving it is full.
+  workWaiting:
+    enabled: true
+    severity: critical
+    # -- Ten minutes: far beyond what the autoscaler absorbs — KEDA asks every pollingInterval (fifteen seconds)
+    # and a new pod polls a minute or two after it is scheduled — and a burst it is working through keeps tasks
+    # moving, which this alert needs to have stopped.
+    backlogAge: 10m
+    # -- Five minutes more, so a fleet at its ceiling running long applies has a quarter of an hour to free a slot.
+    for: 5m
+
+  # -- The directory sync failed, its deprovisioning guard refused it, or none has succeeded for a while. Only
+  # reported where platform.userManagement.mode is DirectorySourced.
+  directorySync:
+    enabled: true
+    severity: warning
+    # -- How far back a failed or refused sync counts. An hour: four syncs at the default
+    # platform.directory.syncInterval of fifteen minutes, and a failing sync spends a quarter of an hour on its
+    # retries first, so a sync that fails every time never leaves the window. Raise it with the interval.
+    failureWindow: 1h
+    # -- No sync seen to succeed for an hour — four intervals — counts too. Raise it with the interval.
+    lastSuccessAge: 1h
+    # -- One interval: a Worker pod replaced takes the successes it saw with it, and the next sync corrects the
+    # age that leaves before anyone is told.
+    for: 15m
+
+  # -- A platform service's containers keep restarting: a crash loop, or a memory limit it keeps reaching.
+  podsRestarting:
+    enabled: true
+    severity: warning
+    # -- A restart counts for ten minutes. Kubernetes' back-off between restarts tops out at five, so a crash
+    # loop restarts at least once in every window.
+    window: 10m
+    # -- Restarting in every window for a quarter of an hour: a crash loop, not the one restart an out-of-memory
+    # kill or a lost node costs.
+    for: 15m
+
+  # -- A platform service has had fewer pods ready than its Deployment asks for: none ready is an outage, fewer is
+  # a service running without its spare.
+  serviceUnavailable:
+    enabled: true
+    severity: critical
+    # -- Ten minutes: what Kubernetes gives a rollout to make progress (progressDeadlineSeconds). A new pod still
+    # pulling its image, or one the autoscaler has just asked for, is not an outage.
+    for: 10m
+
+# -- Extra manifests rendered with the release. Strings are rendered as templates.
+extraObjects: []

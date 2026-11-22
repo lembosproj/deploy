@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/aspire/">
+    <Project Path="aspire/Lembos.Deploy.AppHost/Lembos.Deploy.AppHost.csproj" />
+    <Project Path="aspire/Lembos.Deploy.Walkthrough/Lembos.Deploy.Walkthrough.csproj" />
+  </Folder>
+</Solution>

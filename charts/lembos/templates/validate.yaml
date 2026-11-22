@@ -1,0 +1,311 @@
+{{- /*
+Checks that render nothing. Each turns a release that would install and then crash-loop — a dependency
+switched on twice or not at all, an upstream chart pointed at a PostgreSQL that is not there, a platform
+with nowhere to send mail — into a failed install that names the value to set.
+*/ -}}
+
+{{- $postgres := include "lembos.postgresql.mode" . }}
+{{- $redis := include "lembos.redis.mode" . }}
+{{- $temporal := include "lembos.temporal.mode" . }}
+
+{{- /*
+Two of everything in front of one PostgreSQL pod is still one pod from an outage, and it would read as
+highly available to whoever looks at the replica counts. A high-available install takes high-available or
+external dependencies only.
+*/}}
+{{- if include "lembos.highAvailable" . }}
+{{- range $dependency, $mode := dict "postgresql" $postgres "redis" $redis "temporal" $temporal }}
+{{- if eq $mode "simple" }}
+{{- fail (printf "installMode is high-available, but %s.mode is simple — a single pod the rest of the release depends on. Set %s.mode to high-available or external, or leave it empty." $dependency $dependency) }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /*
+A chunk of a transcript reaches whichever Orchestrator replica answered, so replicas on a volume each would each
+hold part of every transcript, and nothing would say so until somebody read one.
+*/}}
+{{- $transcripts := include "lembos.transcripts.mode" . }}
+{{- $orchestrator := dict "root" . "component" "orchestrator" }}
+{{- if and (eq $transcripts "simple") (ne .Values.transcripts.simple.persistence.accessMode "ReadWriteMany") (or (include "lembos.autoscaling" $orchestrator) (gt (int (include "lembos.replicas" $orchestrator)) 1)) }}
+{{- fail "transcripts.mode is simple on a volume only one pod can mount, but the Orchestrator runs more than one replica. Set transcripts.simple.persistence.accessMode: ReadWriteMany on a storage class that offers it, or transcripts.mode: external with a bucket." }}
+{{- end }}
+{{- if eq $transcripts "external" }}
+{{- $bucket := .Values.transcripts.external }}
+{{- if not (has $bucket.provider (list "s3" "azureBlob")) }}
+{{- fail (printf "transcripts.external.provider is %q. It must be s3 or azureBlob." (toString $bucket.provider)) }}
+{{- end }}
+{{- if eq $bucket.provider "azureBlob" }}
+{{- if not (and $bucket.azureBlob.serviceUrl $bucket.azureBlob.container) }}
+{{- fail "transcripts.external.provider is azureBlob, so transcripts.external.azureBlob.serviceUrl and container are required." }}
+{{- end }}
+{{- if $bucket.accessKeyId }}
+{{- fail "transcripts.external.accessKeyId is an S3 key, but transcripts.external.provider is azureBlob, which signs in as the Orchestrator pod's own identity. Remove the keys." }}
+{{- end }}
+{{- else }}
+{{- if not $bucket.bucket }}
+{{- fail "transcripts.mode is external (or the install is high-available), so transcripts.external.bucket is required." }}
+{{- end }}
+{{- if not (or $bucket.region $bucket.serviceUrl) }}
+{{- fail "transcripts.external needs a region for S3 itself, or a serviceUrl for another store." }}
+{{- end }}
+{{- if and $bucket.externalId (not $bucket.roleArn) }}
+{{- fail "transcripts.external.externalId is only sent when assuming a role; set transcripts.external.roleArn too, or remove it." }}
+{{- end }}
+{{- if ne (empty $bucket.accessKeyId) (empty $bucket.secretAccessKey) }}
+{{- fail "transcripts.external.accessKeyId and secretAccessKey go together; leave both empty to use the Orchestrator pod's own identity." }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /*
+A mode cannot switch an upstream chart on or off: Helm decides that from a boolean in the dependency's own
+values. So the boolean and the mode are two statements of one decision, and they have to agree.
+*/}}
+{{- $redisHa := index .Values "redis-ha" }}
+{{- if ne (eq $redis "high-available") (and $redisHa.enabled true) }}
+{{- fail (printf "Redis is %s (redis.mode, or installMode when that is empty), so set redis-ha.enabled: %t. Helm renders a dependency from a boolean in its own values, which the mode cannot set." $redis (eq $redis "high-available")) }}
+{{- end }}
+
+{{- $temporalHa := index .Values "temporal-ha" }}
+{{- if ne (eq $temporal "high-available") (and $temporalHa.enabled true) }}
+{{- fail (printf "Temporal is %s (temporal.mode, or installMode when that is empty), so set temporal-ha.enabled: %t. Helm renders a dependency from a boolean in its own values, which the mode cannot set." $temporal (eq $temporal "high-available")) }}
+{{- end }}
+
+{{- /*
+A directory is read with an installation credential the Orchestrator issues tokens from, named here; the Worker holds
+no secret of its own for it. Refused at render rather than left to a sync that would fail every interval.
+*/}}
+{{- $directory := include "lembos.directory.entry" . | fromJson }}
+{{- if $directory.type }}
+{{- $credential := .Values.platform.directory.credential | default "" }}
+{{- if not (hasKey (include "lembos.credentials.declared" . | fromJson) $credential) }}
+{{- fail (printf "platform.directory.credential names '%s', and a %s directory is read with an installation credential declared under platform.integrations.credentials — %s." $credential $directory.type (get (dict "GitHub" "a GitHubApp" "Entra" "an EntraApp" "GitLab" "a GitLabToken" "Okta" "an OktaToken") $directory.type | default "one of its type")) }}
+{{- end }}
+{{- end }}
+
+{{- if and $redisHa.enabled (not (and $redisHa.auth $redisHa.existingSecret)) }}
+{{- fail (printf "redis-ha needs auth: true and existingSecret set — the services authenticate to it. Use existingSecret: %s and authKey: redis-password to have the setup job generate the password." (include "lembos.secretName" .)) }}
+{{- end }}
+
+{{- /*
+The official Temporal chart cannot read this chart's values, so its datastores name the PostgreSQL by hand.
+Checked against what this release actually connects to, rather than discovered by a schema job that
+retries forever.
+*/}}
+{{- if eq $temporal "high-available" }}
+{{- $address := printf "%s:%s" (include "lembos.postgresql.host" .) (include "lembos.postgresql.port" .) }}
+{{- $password := include "lembos.postgresql.passwordRef" . | fromYaml }}
+{{- $user := include "lembos.postgresql.username" . }}
+{{- range $store := list "default" "visibility" }}
+{{- $sql := (index $temporalHa.server.config.persistence.datastores $store).sql }}
+{{- $path := printf "temporal-ha.server.config.persistence.datastores.%s.sql" $store }}
+{{- if ne $sql.connectAddr $address }}
+{{- fail (printf "%s.connectAddr is %q, but this release's PostgreSQL is at %q. Set it to %q." $path $sql.connectAddr $address $address) }}
+{{- end }}
+{{- if ne $sql.user $user }}
+{{- fail (printf "%s.user is %q, but this release connects to PostgreSQL as %q. Set it to %q." $path $sql.user $user $user) }}
+{{- end }}
+{{- if or (ne $sql.existingSecret $password.name) (ne $sql.secretKey $password.key) }}
+{{- fail (printf "%s takes its password from %s/%s, but this release's PostgreSQL password is in %s/%s. Set existingSecret: %s and secretKey: %s." $path $sql.existingSecret $sql.secretKey $password.name $password.key $password.name $password.key) }}
+{{- end }}
+{{- if and (eq $postgres "high-available") $sql.createDatabase }}
+{{- fail (printf "%s.createDatabase must be false when PostgreSQL is high-available: this chart creates the databases as CloudNativePG Database resources, and the owner role cannot." $path) }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /*
+Resources whose kinds an operator or add-on installs. Without them the install fails at the API server
+with "no matches for kind", which names the resource but not what to install; asked here, the failure says.
+Helm fills .Capabilities from the cluster on install and upgrade; `helm template` and GitOps renderers need
+--api-versions, as CI passes.
+*/}}
+{{- if eq $postgres "high-available" }}
+{{- $missing := list }}
+{{- range $kind := list "Cluster" "Database" }}
+{{- if not ($.Capabilities.APIVersions.Has (printf "postgresql.cnpg.io/v1/%s" $kind)) }}
+{{- $missing = append $missing $kind }}
+{{- end }}
+{{- end }}
+{{- with $missing }}
+{{- fail (printf "PostgreSQL is high-available, which this chart runs as a CloudNativePG cluster, and this cluster has no postgresql.cnpg.io/v1 %s. Install the CloudNativePG operator, 1.25 or later (see the chart README's Prerequisites), or set postgresql.mode to external. Rendering without a cluster? Pass --api-versions postgresql.cnpg.io/v1/Cluster --api-versions postgresql.cnpg.io/v1/Database." (join " or " .)) }}
+{{- end }}
+{{- end }}
+
+{{- if not (has .Values.worker.autoscaling.scaler (list "hpa" "keda")) }}
+{{- fail (printf "worker.autoscaling.scaler is '%s'; it is hpa or keda." .Values.worker.autoscaling.scaler) }}
+{{- end }}
+
+{{- if and (eq .Values.worker.autoscaling.scaler "keda") (include "lembos.autoscaling" (dict "root" . "component" "worker")) (not (.Capabilities.APIVersions.Has "keda.sh/v1alpha1/ScaledObject")) }}
+{{- fail "worker.autoscaling.scaler is keda, and this cluster has no keda.sh/v1alpha1 ScaledObject. Install KEDA 2.17 or later, or set the scaler to hpa. Rendering without a cluster? Pass --api-versions keda.sh/v1alpha1/ScaledObject." }}
+{{- end }}
+
+{{- if and .Values.gateway.enabled (not (.Capabilities.APIVersions.Has "gateway.networking.k8s.io/v1/HTTPRoute")) }}
+{{- fail "gateway.enabled renders Gateway API HTTPRoutes, and this cluster has no gateway.networking.k8s.io/v1 HTTPRoute. Install the Gateway API CRDs (and a Gateway implementation), or publish through ingress.enabled instead. Rendering without a cluster? Pass --api-versions gateway.networking.k8s.io/v1/HTTPRoute." }}
+{{- end }}
+
+{{- with .Values.networkPolicy }}
+{{- if and .create (not .ingressController.namespaceSelector) }}
+{{- fail "networkPolicy.ingressController names nothing, and the policies admit published traffic, and the services' calls to Identity's public origin, only from there: every request would time out. Set networkPolicy.ingressController.namespaceSelector to where your ingress controller or gateway runs, e.g. {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}, or traefik for Traefik." }}
+{{- end }}
+{{- if and .create .dns.nodeLocal.enabled (not (has .dns.nodeLocal.mode (list "cidrs" "cilium"))) }}
+{{- fail (printf "networkPolicy.dns.nodeLocal.mode is %q. It must be cidrs or cilium." (toString .dns.nodeLocal.mode)) }}
+{{- end }}
+{{- if and .create .dns.nodeLocal.enabled (eq .dns.nodeLocal.mode "cilium") (not ($.Capabilities.APIVersions.Has "cilium.io/v2/CiliumNetworkPolicy")) }}
+{{- fail "networkPolicy.dns.nodeLocal.mode is cilium, and this cluster has no cilium.io/v2 CiliumNetworkPolicy. Use mode cidrs for any other network plugin. Rendering without a cluster? Pass --api-versions cilium.io/v2/CiliumNetworkPolicy." }}
+{{- end }}
+{{- end }}
+
+{{- if and .Values.prometheusRules.enabled (not (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1/PrometheusRule")) }}
+{{- fail "prometheusRules.enabled renders a monitoring.coreos.com/v1 PrometheusRule, and this cluster has none. Install the Prometheus Operator — kube-prometheus-stack carries it — or leave prometheusRules off and give a Prometheus without the Operator the rule's spec as a rule file (see the chart README's Alerts). Rendering without a cluster? Pass --api-versions monitoring.coreos.com/v1/PrometheusRule." }}
+{{- end }}
+
+{{- $development := eq .Values.global.environment "Development" }}
+
+{{- /*
+── Every connection authenticated, and every one carrying a credential encrypted ──
+
+Each check below turns a connection that would carry a password, a token or a workflow in clear, or accept a
+caller nobody issued for, into a failed install naming the value. Development is the one exemption, as it is
+for the services' own refusals: a laptop's dependencies beside it on the same machine.
+*/}}
+
+{{- /* The services' listeners: certificates, or a mesh somebody named. */}}
+{{- if and (eq (include "lembos.listeners.mode" .) "mesh") (not .Values.listeners.mesh.name) }}
+{{- fail "listeners.mode is mesh, so the services listen in plain HTTP and trust a mesh to encrypt every hop to them — and they cannot see it. Name it in listeners.mesh.name (linkerd, istio, …), with listeners.mesh.podLabels or podAnnotations if it enrols pods rather than namespaces." }}
+{{- end }}
+{{- if and .Values.gateway.enabled (include "lembos.listeners.tls" .) (not (.Capabilities.APIVersions.Has "gateway.networking.k8s.io/v1/BackendTLSPolicy")) }}
+{{- fail "gateway.enabled routes to the services' HTTPS listeners, which takes a gateway.networking.k8s.io/v1 BackendTLSPolicy per route, and this cluster has none. Install the Gateway API CRDs at v1.4 or later, or set listeners.mode: mesh. Rendering without a cluster? Pass --api-versions gateway.networking.k8s.io/v1/BackendTLSPolicy." }}
+{{- end }}
+
+{{- /* Temporal: the UI behind Identity, and a frontend that refuses anonymous callers. */}}
+{{- if and .Values.temporal.ui.enabled .Values.temporal.ui.ingress.enabled (not .Values.temporal.ui.auth.enabled) }}
+{{- fail "temporal.ui.ingress.enabled publishes Temporal's web UI, which authenticates nobody itself — anyone reaching it could read every workflow's inputs and terminate any of them. Keep temporal.ui.auth.enabled: true, which signs people in through Identity as Administrators, or reach the UI by port-forward." }}
+{{- end }}
+{{- with .Values.temporal.tls }}
+{{- if ne (empty .existingSecret) (empty .existingClientSecret) }}
+{{- fail "temporal.tls.existingSecret and existingClientSecret go together: the frontend verifies the client certificate against the CA its own certificate chains to, so both come from one issuer. Give both, or neither to have the setup job issue them." }}
+{{- end }}
+{{- end }}
+{{- if eq $temporal "external" }}
+{{- $external := .Values.temporal.external }}
+{{- $hasKey := or $external.apiKey.value $external.apiKey.existingSecret }}
+{{- if and (not $development) (not $external.clientCertificate.existingSecret) (not $hasKey) }}
+{{- fail "temporal.mode is external, and nothing would let the frontend tell the platform from anybody else who can dial it: set temporal.external.clientCertificate.existingSecret to a kubernetes.io/tls Secret the frontend verifies, or temporal.external.apiKey for Temporal Cloud." }}
+{{- end }}
+{{- if and .Values.temporal.ui.enabled $hasKey (not $external.clientCertificate.existingSecret) }}
+{{- fail "temporal.ui reaches an external frontend with a client certificate, and this one is reached with an API key only. Set temporal.ui.enabled: false and use Temporal Cloud's own UI, or give temporal.external.clientCertificate.existingSecret." }}
+{{- end }}
+{{- end }}
+{{- if eq $temporal "high-available" }}
+{{- $tls := (index .Values "temporal-ha").server.tls }}
+{{- $secret := include "lembos.temporal.serverSecret" . }}
+{{- $serverName := include "lembos.temporal.serverName" . }}
+{{- range $section := list "internode" "frontend" }}
+{{- $s := index $tls $section }}
+{{- if not (and $s.enabled (eq $s.secretName $secret) (eq $s.serverName $serverName)) }}
+{{- fail (printf "temporal-ha.server.tls.%s has to be enabled with secretName: %s and serverName: %s — the certificate the setup job issues the frontend, and the name it carries. The frontend requires the platform's client certificate, and Temporal's own services present this one to it." $section $secret $serverName) }}
+{{- end }}
+{{- end }}
+{{- if not $tls.frontend.requireClientAuth }}
+{{- fail "temporal-ha.server.tls.frontend.requireClientAuth must be true: without it the frontend lets anyone who can dial it start, signal or terminate the platform's workflows." }}
+{{- end }}
+{{- end }}
+
+{{- /* PostgreSQL: Require at least, outside the simple mode. */}}
+{{- if eq $postgres "external" }}
+{{- $sslMode := .Values.postgresql.external.sslMode }}
+{{- if not (has $sslMode (list "Disable" "Allow" "Prefer" "Require" "VerifyCA" "VerifyFull")) }}
+{{- fail (printf "postgresql.external.sslMode is %q. It must be Require, VerifyCA or VerifyFull." (toString $sslMode)) }}
+{{- end }}
+{{- if and (not $development) (has $sslMode (list "Disable" "Allow" "Prefer")) }}
+{{- fail (printf "postgresql.external.sslMode is %s, which lets the connection — the password, and every row — cross the network in clear. Use Require, or VerifyFull with postgresql.external.ca naming the server's CA." $sslMode) }}
+{{- end }}
+{{- end }}
+{{- if and (eq $temporal "high-available") (include "lembos.postgresql.sslMode" .) }}
+{{- $ca := include "lembos.postgresql.ca" . | fromJson }}
+{{- range $store := list "default" "visibility" }}
+{{- $sqlTls := (index $temporalHa.server.config.persistence.datastores $store).sql.tls | default dict }}
+{{- $path := printf "temporal-ha.server.config.persistence.datastores.%s.sql.tls" $store }}
+{{- if not $sqlTls.enabled }}
+{{- fail (printf "%s.enabled must be true: the services reach this PostgreSQL over TLS, and Temporal's connections carry the same password. values-ha.yaml shows the block." $path) }}
+{{- end }}
+{{- if and $ca.secretName (ne (toString $sqlTls.caFile) (include "lembos.postgresql.caPath" $)) }}
+{{- fail (printf "%s.caFile must be %s, where server.additionalVolumes mounts the %s Secret — the CA this PostgreSQL's certificate chains to." $path (include "lembos.postgresql.caPath" $) $ca.secretName) }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /* Redis: TLS outside the simple mode. */}}
+{{- if and (eq $redis "external") (not .Values.redis.external.tls) (not $development) }}
+{{- fail "redis.external.tls is false, so the Portal's session tokens, its Data Protection key ring and the Redis password would cross the network in clear. Set it to true, with redis.external.ca naming the server's CA unless a public one issued it." }}
+{{- end }}
+{{- if and (eq $redis "external") (not (or .Values.redis.external.password .Values.redis.external.existingSecret)) (not $development) }}
+{{- fail "redis.external has no password, so the services would reach it as anybody can — and read or replace the Portal's Data Protection key ring and the sessions under it. Set redis.external.password, or existingSecret holding it under existingSecretPasswordKey." }}
+{{- end }}
+{{- if eq $redis "high-available" }}
+{{- $haproxy := $redisHa.haproxy.tls }}
+{{- if not (and $haproxy.enabled (eq $haproxy.secretName (include "lembos.redis.tlsSecret" .)) (eq $haproxy.keyName "tls.pem")) }}
+{{- fail (printf "redis-ha.haproxy.tls has to be enabled with secretName: %s and keyName: tls.pem — the certificate the setup job issues HAProxy, which the services reach Redis through." (include "lembos.redis.tlsSecret" .)) }}
+{{- end }}
+{{- end }}
+
+{{- /*
+Mail: one relay, an SmtpRelay, reached encrypted and signed in to; a catcher's inbox never on the ingress. A relay with
+a login holds its password as a credential secret, which the setup spec then requires.
+*/}}
+{{- $relays := list }}
+{{- range $name, $entry := include "lembos.credentials.declared" . | fromJson }}
+{{- if ($entry.uses | default dict).mail }}{{- $relays = append $relays $name }}{{- end }}
+{{- end }}
+{{- if gt (len $relays) 1 }}
+{{- fail (printf "platform.integrations.credentials: %s are each marked uses.mail. One relay sends the platform's mail; mark one." (join ", " $relays)) }}
+{{- end }}
+{{- $mail := include "lembos.mail.relay" . | fromJson }}
+{{- with $mail }}
+{{- $path := printf "platform.integrations.credentials.%s" .name }}
+{{- $type := .entry.type | default "HttpsToken" }}
+{{- if ne $type "SmtpRelay" }}
+{{- fail (printf "%s.uses.mail is set on a %s. The platform's mail is sent through a credential of type SmtpRelay." $path $type) }}
+{{- end }}
+{{- $security := .entry.security | default "StartTls" }}
+{{- if not (has $security (list "StartTls" "Tls" "None")) }}
+{{- fail (printf "%s.security is %q. It must be StartTls, Tls or None." $path (toString $security)) }}
+{{- end }}
+{{- /* An smtps:// url is TLS from the first byte whatever security says, as the platform reads it. */}}
+{{- $clear := and (eq $security "None") (not (hasPrefix "smtps://" (toString .entry.url))) }}
+{{- if and $clear .entry.username }}
+{{- fail (printf "%s.security is None with a username, so the relay's password would cross the network in clear: SMTP sends it as base64. Use StartTls, or Tls with an smtps:// url." $path) }}
+{{- end }}
+{{- if not $development }}
+{{- if $clear }}
+{{- fail (printf "%s.security is None, so every invitation and password-reset link — each a credential — would cross the network to the relay in clear. Use StartTls, or Tls with an smtps:// url." $path) }}
+{{- end }}
+{{- if not .entry.username }}
+{{- fail (printf "%s.username is empty: outside Development the platform signs in to its relay, so a relay that takes mail from anyone on the network cannot send as this platform for them. Set the login, and its password in secrets.credentials.%s.secret or existingSecret." $path .name) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if and .Values.mailpit.enabled .Values.mailpit.ingress.enabled (not $development) }}
+{{- fail "mailpit.ingress.enabled publishes MailPit's inbox, where every invitation and password-reset link lands, readable by anyone who reaches it. Outside Development set mailpit.ingress.enabled: false and port-forward to it, or send through a relay: a credential under platform.integrations.credentials marked uses.mail." }}
+{{- end }}
+
+{{- /* A platform that cannot send an invitation or a password reset cannot let anybody in (ADR019); say so before it is installed. */}}
+{{- if and (not $development) (not $mail) (not .Values.mailpit.enabled) }}
+{{- fail "Nothing would send the platform's invitations and password resets outside Development. Declare the relay as a credential under platform.integrations.credentials.<name> — type: SmtpRelay, url: smtp://host:587, username, uses.mail: true, and uses.notifications: true to offer email — with its password in secrets.credentials.<name>.secret; or set mailpit.enabled: true on a laptop." }}
+{{- end }}
+
+{{- /*
+Every service refuses to start outside Development without a source to take forwarded headers from, because
+the alternative — the loopback default — ignores the ingress and refuses every OpenID Connect request as plain
+HTTP, which reads as a broken grant rather than as the setting it is.
+*/}}
+{{- with .Values.global.forwardedHeaders }}
+{{- if and (ne $.Values.global.environment "Development") (not .trustAnySource) (not .knownNetworks) (not .knownProxies) }}
+{{- fail "The services take X-Forwarded-* headers from the ingress controller, and nothing says where it runs: set global.forwardedHeaders.knownNetworks to the pod CIDR it runs in (for example [10.244.0.0/16]), or knownProxies to its addresses — or trustAnySource: true where network policies already admit nothing else to the listeners." }}
+{{- end }}
+{{- if and .trustAnySource (or .knownNetworks .knownProxies) }}
+{{- fail "global.forwardedHeaders.trustAnySource is set beside knownNetworks or knownProxies. Name the sources, or trust any — not both." }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,304 @@
+{{- /*
+Temporal as `aspire start` runs it: the auto-setup image, every Temporal service in one process. On start it
+creates its two databases, applies the schema and registers the `default` namespace — the schema job, the
+namespace job and four Deployments of the high-available mode, folded into one pod.
+
+Its frontend requires mutual TLS with the platform's client certificate. The process's own system worker, the image's
+setup steps and the probes present the server certificate, which carries client authentication for that reason.
+*/ -}}
+{{- if eq (include "lembos.temporal.mode" .) "simple" }}
+{{- $ctx := dict "root" . "component" "temporal" -}}
+{{- $values := .Values.temporal.simple -}}
+{{- $postgres := include "lembos.postgresql.mode" . -}}
+{{- $sslMode := include "lembos.postgresql.sslMode" . -}}
+{{- $postgresCa := include "lembos.postgresql.ca" . | fromJson -}}
+{{- $serverName := include "lembos.temporal.serverName" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}-dynamic-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+data:
+  dynamic-config.yaml: |
+    {{- toYaml $values.dynamicConfig | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "lembos.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: grpc
+      port: 7233
+      targetPort: grpc
+{{- if $values.metrics.enabled }}
+---
+# A Service of its own, so its type can let a scraper beyond the cluster in without publishing the frontend.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+  {{- with $values.metrics.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $values.metrics.service.type }}
+  selector:
+    {{- include "lembos.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: metrics
+      port: {{ $values.metrics.port }}
+      targetPort: metrics
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+spec:
+  # One server. Recreate, so an upgrade never has two of them applying the schema at once.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "lembos.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lembos.labels" $ctx | nindent 8 }}
+      annotations:
+        checksum/dynamic-config: {{ toYaml $values.dynamicConfig | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "lembos.imagePullSecrets" . | nindent 6 }}
+      # 1000 is the image's own temporal user.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      {{- include "lembos.scheduling" (dict "root" . "values" $values) | nindent 6 }}
+      containers:
+        - name: temporal
+          image: {{ include "lembos.image" $values.image }}
+          imagePullPolicy: {{ $values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            # Writable: the image renders its server configuration into /etc/temporal/config on every start,
+            # beside the template it renders from, so no volume can stand in for that directory.
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: grpc
+              containerPort: 7233
+            {{- if $values.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ $values.metrics.port }}
+            {{- end }}
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            # Every interface, so the probes below reach it on loopback; the ring is told the pod's address.
+            - name: BIND_ON_IP
+              value: 0.0.0.0
+            - name: TEMPORAL_BROADCAST_ADDRESS
+              value: $(POD_IP)
+            # Where the image's own setup steps, and the probes, dial.
+            - name: TEMPORAL_ADDRESS
+              value: 127.0.0.1:7233
+            # The frontend and internode listeners: this certificate, and callers the same CA signed. Both
+            # client-CA slots, because the image's template lists the second whenever the first is set.
+            - name: TEMPORAL_TLS_REQUIRE_CLIENT_AUTH
+              value: "true"
+            - name: TEMPORAL_TLS_SERVER_CA_CERT
+              value: /etc/temporal/tls/ca.crt
+            - name: TEMPORAL_TLS_SERVER_CERT
+              value: /etc/temporal/tls/tls.crt
+            - name: TEMPORAL_TLS_SERVER_KEY
+              value: /etc/temporal/tls/tls.key
+            - name: TEMPORAL_TLS_FRONTEND_CERT
+              value: /etc/temporal/tls/tls.crt
+            - name: TEMPORAL_TLS_FRONTEND_KEY
+              value: /etc/temporal/tls/tls.key
+            - name: TEMPORAL_TLS_CLIENT1_CA_CERT
+              value: /etc/temporal/tls/ca.crt
+            - name: TEMPORAL_TLS_CLIENT2_CA_CERT
+              value: /etc/temporal/tls/ca.crt
+            - name: TEMPORAL_TLS_INTERNODE_SERVER_NAME
+              value: {{ $serverName | quote }}
+            - name: TEMPORAL_TLS_FRONTEND_SERVER_NAME
+              value: {{ $serverName | quote }}
+            # The same, for the `temporal` CLI the image's setup steps and the probes run.
+            - name: TEMPORAL_TLS
+              value: "true"
+            - name: TEMPORAL_TLS_SERVER_CA_CERT_PATH
+              value: /etc/temporal/tls/ca.crt
+            - name: TEMPORAL_TLS_CLIENT_CERT_PATH
+              value: /etc/temporal/tls/tls.crt
+            - name: TEMPORAL_TLS_CLIENT_KEY_PATH
+              value: /etc/temporal/tls/tls.key
+            - name: TEMPORAL_TLS_SERVER_NAME
+              value: {{ $serverName | quote }}
+            - name: DB
+              value: postgres12
+            - name: POSTGRES_SEEDS
+              value: {{ include "lembos.postgresql.host" . | quote }}
+            - name: DB_PORT
+              value: {{ include "lembos.postgresql.port" . | quote }}
+            - name: POSTGRES_USER
+              value: {{ include "lembos.postgresql.username" . | quote }}
+            - name: POSTGRES_PWD
+              valueFrom:
+                secretKeyRef:
+                  {{- include "lembos.postgresql.passwordRef" . | nindent 18 }}
+            # Separate databases for history and visibility, which is how Temporal expects PostgreSQL to be
+            # laid out.
+            - name: DBNAME
+              value: temporal
+            - name: VISIBILITY_DBNAME
+              value: temporal_visibility
+            {{- with .Values.temporal.simple.persistence }}
+            {{- if .maxConns }}
+            - name: SQL_MAX_CONNS
+              value: {{ .maxConns | quote }}
+            {{- end }}
+            {{- if .maxIdleConns }}
+            - name: SQL_MAX_IDLE_CONNS
+              value: {{ .maxIdleConns | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if eq $postgres "high-available" }}
+            # CloudNativePG creates them as Database resources; the owner role could not.
+            - name: SKIP_DB_CREATE
+              value: "true"
+            {{- end }}
+            {{- if $sslMode }}
+            # TLS to PostgreSQL, set twice: SQL_* for the server, POSTGRES_TLS_* for the image's schema setup,
+            # which reads its own. Verified against the CA where there is one, as the services do.
+            - name: SQL_TLS_ENABLED
+              value: "true"
+            - name: SQL_HOST_VERIFICATION
+              value: {{ ne $sslMode "Require" | quote }}
+            - name: POSTGRES_TLS_ENABLED
+              value: "true"
+            - name: POSTGRES_TLS_DISABLE_HOST_VERIFICATION
+              value: {{ eq $sslMode "Require" | quote }}
+            {{- if $postgresCa.secretName }}
+            - name: SQL_CA
+              value: {{ include "lembos.postgresql.caPath" . }}
+            - name: POSTGRES_TLS_CA_FILE
+              value: {{ include "lembos.postgresql.caPath" . }}
+            {{- end }}
+            {{- end }}
+            # No Elasticsearch: visibility on PostgreSQL finds a workflow by id or type, which is all the
+            # platform asks of it.
+            - name: ENABLE_ES
+              value: "false"
+            - name: DEFAULT_NAMESPACE_RETENTION
+              value: {{ $values.retention | quote }}
+            - name: DYNAMIC_CONFIG_FILE_PATH
+              value: /etc/temporal/config/dynamicconfig/dynamic-config.yaml
+            {{- if $values.metrics.enabled }}
+            - name: PROMETHEUS_ENDPOINT
+              value: {{ printf "0.0.0.0:%v" $values.metrics.port | quote }}
+            {{- end }}
+          # Ready once `default` can be described, not once the port opens: the port is open well before the
+          # namespace exists, and a Worker that starts in that window exits — the same reason the app host's
+          # health check asks this question.
+          startupProbe:
+            exec:
+              command: ["temporal", "operator", "namespace", "describe", "--namespace", "default"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["temporal", "operator", "namespace", "describe", "--namespace", "default"]
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: grpc}
+            periodSeconds: 20
+          resources:
+            {{- toYaml $values.resources | nindent 12 }}
+          volumeMounts:
+            - name: dynamic-config
+              mountPath: /etc/temporal/config/dynamicconfig
+              readOnly: true
+            - name: tls
+              mountPath: /etc/temporal/tls
+              readOnly: true
+            {{- include "lembos.postgresql.caMount" . | nindent 12 }}
+      volumes:
+        - name: dynamic-config
+          configMap:
+            name: {{ include "lembos.componentName" $ctx }}-dynamic-config
+        - name: tls
+          secret:
+            secretName: {{ include "lembos.temporal.serverSecret" . }}
+        {{- include "lembos.postgresql.caVolume" . | nindent 8 }}
+{{- if .Values.networkPolicy.create }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "lembos.selectorLabels" $ctx | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Clients of the frontend: the two services that start workflows, the Worker that runs them, the UI.
+    - from:
+        {{- include "lembos.peer" (dict "root" . "component" "identity") | nindent 8 }}
+        {{- include "lembos.peer" (dict "root" . "component" "orchestrator") | nindent 8 }}
+        {{- include "lembos.peer" (dict "root" . "component" "worker") | nindent 8 }}
+        {{- include "lembos.peer" (dict "root" . "component" "temporal-ui") | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: 7233}
+    {{- with include "lembos.kedaOperatorIngress" . }}
+    # KEDA's operator, reading the queues' backlog to scale the Worker.
+    {{- . | nindent 4 }}
+    {{- end }}
+    # Itself, on its broadcast address: the services inside the one process still talk over the ring.
+    - from:
+        {{- include "lembos.peer" $ctx | nindent 8 }}
+    {{- if and $values.metrics.enabled $values.metrics.from }}
+    # Whoever scrapes the metrics.
+    - from:
+        {{- toYaml $values.metrics.from | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ $values.metrics.port }}}
+    {{- end }}
+  egress:
+    {{- include "lembos.dnsEgress" . | nindent 4 }}
+    {{- include "lembos.postgresqlEgress" . | nindent 4 }}
+    - to:
+        {{- include "lembos.peer" $ctx | nindent 8 }}
+{{- end }}
+{{- end }}

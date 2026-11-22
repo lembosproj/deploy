@@ -1,0 +1,101 @@
+{{- $ctx := dict "root" . "component" "worker" -}}
+{{- $values := .Values.worker -}}
+{{- $secrets := include "lembos.secretName" . -}}
+# A workspace volume per pod rather than one shared, because the toolchain directory and the provider cache have one
+# writer. It is claimed with the pod and released with it, so scaling down leaves nothing behind.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+spec:
+  {{- if not (include "lembos.autoscaling" $ctx) }}
+  replicas: {{ include "lembos.replicas" $ctx }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "lembos.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lembos.labels" $ctx | nindent 8 }}
+        {{- with (merge (deepCopy $values.podLabels) .Values.global.podLabels) }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- include "lembos.listeners.meshMetadata" (dict "root" . "kind" "podLabels") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/worker/configmap.yaml") . | sha256sum }}
+        {{- with (merge (deepCopy $values.podAnnotations) .Values.global.podAnnotations) }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- include "lembos.listeners.meshMetadata" (dict "root" . "kind" "podAnnotations") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "lembos.componentName" $ctx }}
+      # Target clusters are reached with the kubeconfig a step is issued, never with this pod's identity.
+      automountServiceAccountToken: false
+      {{- include "lembos.dotnetProcess" . | nindent 6 }}
+      {{- include "lembos.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      {{- include "lembos.scheduling" (dict "root" . "values" $values "component" "worker") | nindent 6 }}
+      # A cancelled step interrupts terraform and waits for it to release its state lock; give that time.
+      terminationGracePeriodSeconds: 330
+      containers:
+        - name: worker
+          image: {{ include "lembos.serviceImage" (dict "root" . "image" $values.image) }}
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.global.containerSecurityContext | nindent 12 }}
+          # No public listener: nothing calls the Worker. The management port is all it serves.
+          ports:
+            {{- include "lembos.listeners.containerPorts" (dict "root" . "public" false) | nindent 12 }}
+          env:
+            {{- include "lembos.listeners.env" (dict "root" . "public" false) | nindent 12 }}
+            {{- include "lembos.hostEnv" $ctx | nindent 12 }}
+            {{- include "lembos.temporalEnv" . | nindent 12 }}
+            # A key per machine account: sharing one would make "which of them acted" unanswerable.
+            {{- range $client := list "directory-synchronizer" "execution-agent" "notifier" "drift-reconciler" }}
+            {{- include "lembos.secretEnv" (dict "name" (printf "Identity__Keys__%s" $client) "secret" $secrets "key" (printf "client-key-%s" $client)) | nindent 12 }}
+            {{- end }}
+            {{- include "lembos.trustEnv" . | nindent 12 }}
+            {{- with $values.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- include "lembos.probes" $ctx | nindent 10 }}
+          resources:
+            {{- toYaml $values.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "lembos.settingsMount" . | nindent 12 }}
+            - name: tmp
+              mountPath: /tmp
+            # Step workspaces, toolchain, provider cache and HOME — the image points all four under this path.
+            - name: workspace
+              mountPath: /var/lib/lembos
+            {{- include "lembos.listeners.mount" . | nindent 12 }}
+            {{- include "lembos.trustMount" . | nindent 12 }}
+      volumes:
+        {{- include "lembos.settingsVolume" $ctx | nindent 8 }}
+        - name: tmp
+          emptyDir: {}
+        - name: workspace
+          {{- if $values.persistence.enabled }}
+          ephemeral:
+            volumeClaimTemplate:
+              metadata:
+                labels:
+                  {{- include "lembos.selectorLabels" $ctx | nindent 18 }}
+              spec:
+                accessModes: [ReadWriteOnce]
+                {{- with $values.persistence.storageClass }}
+                storageClassName: {{ . }}
+                {{- end }}
+                resources:
+                  requests:
+                    storage: {{ $values.persistence.size }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- include "lembos.listeners.volume" . | nindent 8 }}
+        {{- include "lembos.trustVolume" . | nindent 8 }}

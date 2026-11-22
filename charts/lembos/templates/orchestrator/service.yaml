@@ -1,0 +1,40 @@
+{{- $ctx := dict "root" . "component" "orchestrator" -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+  {{- include "lembos.serviceTraefikAnnotations" $ctx | nindent 2 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "lembos.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    {{- $scheme := include "lembos.listeners.scheme" . }}
+    - name: {{ $scheme }}
+      port: {{ include "lembos.listeners.port" . }}
+      targetPort: {{ $scheme }}
+      protocol: TCP
+      appProtocol: {{ $scheme }}
+---
+# The internal listener, on a Service of its own as Identity's is. The Orchestrator serves the internal schema on this
+# port alone, so it is forwarded unchanged.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}-internal
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "lembos.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: internal
+      port: {{ .Values.orchestrator.internalPort }}
+      targetPort: internal
+      protocol: TCP
+      appProtocol: {{ include "lembos.listeners.scheme" . }}

@@ -1,0 +1,183 @@
+# The example applied against mocked providers, with the module replaced by its outputs: what is tested here is how the
+# example wires them into the cluster and the chart. The module has its own tests.
+
+mock_provider "azurerm" {
+  mock_data "azurerm_kubernetes_cluster" {
+    defaults = {
+      # Every attribute, since OpenTofu refuses a partial object.
+      kube_config = [{
+        host                   = "https://lembos-aks.example.azmk8s.io:443"
+        username               = "clusterUser_lembos_lembos-aks"
+        password               = "mocked"
+        client_certificate     = "Y2VydGlmaWNhdGU="
+        client_key             = "a2V5"
+        cluster_ca_certificate = "Y2E="
+      }]
+      kube_config_raw = "apiVersion: v1\nkind: Config\n"
+    }
+  }
+
+  mock_data "azurerm_subscription" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000"
+    }
+  }
+}
+
+mock_provider "kubernetes" {}
+mock_provider "helm" {}
+mock_provider "local" {}
+
+mock_provider "cloudflare" {
+  mock_data "cloudflare_zone" {
+    defaults = {
+      zone_id = "023e105f4ecef8ad9ca31a8372d0c353"
+    }
+  }
+}
+
+override_module {
+  target = module.lembos
+  outputs = {
+    resource_group_name = "lembos"
+    cluster_name        = "lembos-aks"
+    ingress_ip          = "192.0.2.10"
+    outbound_ip         = "192.0.2.11"
+    postgresql_password = "postgres-password-value"
+    redis_password      = "redis-password-value"
+    secret_names = {
+      postgresql = { name = "lembos-postgresql-external", key = "postgres-password" }
+      redis      = { name = "lembos-redis-external", key = "redis-password" }
+    }
+    worker_identity = {
+      client_id    = "00000000-0000-0000-0000-000000000001"
+      principal_id = "00000000-0000-0000-0000-000000000002"
+      tenant_id    = "00000000-0000-0000-0000-000000000003"
+    }
+    chart_values   = "postgresql:\n  mode: external\n"
+    traefik_values = "service:\n  annotations: {}\n"
+  }
+}
+
+variables {
+  domain = "lembos.example.com"
+  mail = {
+    url          = "smtp://smtp.example.com:587"
+    username     = "relay-login"
+    from_address = "no-reply@example.com"
+  }
+  mail_password = "relay-key"
+  values_file   = "values.example.yaml"
+}
+
+# Why: Helm lets a later values file win. Out of order, the example's settings would overwrite what the person chose,
+# or the module's, which describe what was built, would be overwritten by a guess.
+run "the_chart_takes_the_modules_values_then_the_examples_then_yours" {
+  assert {
+    condition     = helm_release.lembos.values[0] == "postgresql:\n  mode: external\n"
+    error_message = "The module's chart_values come first."
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.lembos.values[1]).global.domain == "lembos.example.com"
+    error_message = "The example's values come second, with the domain."
+  }
+
+  assert {
+    condition     = helm_release.lembos.values[2] == file("values.example.yaml")
+    error_message = "The person's values file comes last."
+  }
+
+  assert {
+    condition     = helm_release.lembos.repository == "oci://ghcr.io/lembosproj/charts" && helm_release.lembos.chart == "lembos"
+    error_message = "Without a path, the published chart is installed."
+  }
+}
+
+# Why: the chart reads the relay's password from credential-<name>-secret in the Secret existingSecret names. A key or a
+# name that differs leaves every invitation unsent, which shows only when somebody waits for one.
+run "the_mail_secret_is_the_one_the_chart_is_told_to_read" {
+  assert {
+    condition     = yamldecode(helm_release.lembos.values[1]).secrets.credentials.mail.existingSecret == kubernetes_secret_v1.mail.metadata[0].name
+    error_message = "The chart names the Secret that secrets.tf makes."
+  }
+
+  assert {
+    condition     = contains(keys(nonsensitive(kubernetes_secret_v1.mail.data)), "credential-mail-secret")
+    error_message = "The Secret holds the key the chart reads."
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.lembos.values[1]).platform.integrations.credentials.mail.username == "relay-login"
+    error_message = "The relay's login is the one given."
+  }
+}
+
+# Why: the chart's external PostgreSQL and Redis read their passwords from the Secrets the module's chart_values name.
+run "the_database_secrets_carry_the_names_and_keys_the_module_gives" {
+  assert {
+    condition     = kubernetes_secret_v1.postgresql.metadata[0].name == "lembos-postgresql-external"
+    error_message = "PostgreSQL's Secret has the module's name."
+  }
+
+  assert {
+    condition     = contains(keys(nonsensitive(kubernetes_secret_v1.redis.data)), "redis-password")
+    error_message = "Redis's Secret has the module's key."
+  }
+}
+
+# Why: without a Cloudflare zone, the example must not ask for a token or touch DNS it was not given.
+run "without_a_zone_no_record_is_made" {
+  assert {
+    condition     = length(cloudflare_dns_record.ingress) == 0
+    error_message = "No zone, no record."
+  }
+}
+
+run "with_a_zone_every_host_points_at_the_ingress" {
+  variables {
+    cloudflare           = { zone = "example.com" }
+    cloudflare_api_token = "token"
+  }
+
+  assert {
+    condition     = cloudflare_dns_record.ingress[0].name == "*.lembos.example.com" && cloudflare_dns_record.ingress[0].content == "192.0.2.10"
+    error_message = "The wildcard under the domain points at the ingress address."
+  }
+
+  assert {
+    condition     = cloudflare_dns_record.ingress[0].proxied == false
+    error_message = "DNS only, so Let's Encrypt's check reaches Traefik."
+  }
+}
+
+# Why: the Worker builds as this identity. A role on the wrong scope fails only when a landing zone first runs.
+run "the_workers_roles_default_to_the_subscription" {
+  variables {
+    worker_roles = [
+      { role = "Contributor" },
+      { role = "Reader", scope = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shared" },
+    ]
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.worker["Contributor@subscription"].scope == "/subscriptions/00000000-0000-0000-0000-000000000000"
+    error_message = "A role without a scope is on the subscription."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.worker["Reader@/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shared"].principal_id == "00000000-0000-0000-0000-000000000002"
+    error_message = "Each role goes to the Worker's identity, on the scope given."
+  }
+}
+
+run "a_local_chart_replaces_the_published_one" {
+  variables {
+    chart = { path = "../../../../charts/lembos" }
+  }
+
+  assert {
+    condition     = helm_release.lembos.repository == null && helm_release.lembos.chart == "../../../../charts/lembos"
+    error_message = "A path installs that chart, from no repository."
+  }
+}

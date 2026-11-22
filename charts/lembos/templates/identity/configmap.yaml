@@ -1,0 +1,83 @@
+{{- $ctx := dict "root" . "component" "identity" -}}
+{{- $portal := include "lembos.origin" (dict "root" . "component" "portal") -}}
+{{- $orchestrator := include "lembos.origin" (dict "root" . "component" "orchestrator") -}}
+{{- $settings := include "lembos.commonSettings" . | fromJson -}}
+
+{{- /* The port Identity checks every admin request arrived on. Kestrel listens on it too; see the Deployment. */ -}}
+{{- $_ := set $settings "Internal" (dict "Port" (int .Values.identity.internalPort)) -}}
+
+{{- /*
+The issuer is the public origin: it is compared against every token's `iss`, so it is the name browsers and
+the other services use rather than this pod's address.
+*/ -}}
+{{- $applications := dict
+  "portal" (dict "BaseUrl" $portal)
+  "orchestrator" (dict "BaseUrl" $orchestrator) -}}
+{{- /*
+Temporal's web UI, registered at its hostname where it signs people in here. Everything else about the
+registration — the role it requires, the path it is called back on — ships with Identity.
+*/ -}}
+{{- if include "lembos.temporal.uiAuth" . -}}
+{{- $_ := set $applications "temporal-ui" (dict "BaseUrl" (include "lembos.temporal.uiOrigin" .)) -}}
+{{- end -}}
+{{- $_ := set $settings "OpenIdConnect" (dict
+  "Issuer" (include "lembos.origin" $ctx)
+  "Applications" $applications) -}}
+{{- $_ := set $settings "Cors" (dict "AllowedOrigins" (printf "%s;%s" $portal $orchestrator)) -}}
+{{- /* The internal Service too: the Worker reaches the internal listener by that name. */ -}}
+{{- $internal := include "lembos.serviceHosts" (dict "root" . "name" (printf "%s-internal" (include "lembos.componentName" $ctx))) -}}
+{{- $_ := set $settings "AllowedHosts" (printf "%s;%s" (include "lembos.allowedHosts" $ctx) $internal) -}}
+
+{{- $identity := dict
+  "DefaultAdmin" (dict "Email" .Values.platform.userManagement.bootstrapAdmin.email)
+  "RateLimit" (include "lembos.rateLimitWindows" .Values.identity.rateLimit | fromJson) -}}
+{{- /*
+Each enabled sign-in entry as it was stated: Identity knows how a type spells its issuer and which claim names the
+person, so this passes the settings through rather than knowing it too. Unset ones are left out rather than
+written empty, which Identity would read as an address. The client id and secret arrive from a Secret.
+*/ -}}
+{{- $providers := dict -}}
+{{- range $name, $entry := include "lembos.signIn.enabled" . | fromJson -}}
+{{- $provider := dict "Enabled" true "Type" ($entry.type | default "Generic") -}}
+{{- range $key := list "issuer" "url" "tenantId" "realm" "displayName" "subjectClaim" -}}
+{{- with index $entry $key -}}
+{{- $_ := set $provider (title $key) . -}}
+{{- end -}}
+{{- end -}}
+{{- with $entry.scopes -}}
+{{- $_ := set $provider "Scopes" . -}}
+{{- end -}}
+{{- if $entry.trustsEmailVerification -}}
+{{- $_ := set $provider "TrustsEmailVerification" true -}}
+{{- end -}}
+{{- with include "lembos.selectors" ($entry.claims | default dict) | fromJson -}}
+{{- $_ := set $provider "Claims" . -}}
+{{- end -}}
+{{- $_ := set $providers $name $provider -}}
+{{- end -}}
+{{- if $providers -}}
+{{- $_ := set $identity "ExternalProviders" $providers -}}
+{{- end -}}
+{{- /*
+The directory's provider, as its entry spells it, and its group: a sign-in through that provider is asked whether the
+person is a member before the Worker has read them. Only when directory-sourced, which is when the entry is found.
+*/ -}}
+{{- with include "lembos.directory.entry" . | fromJson -}}
+{{- $_ := set $identity "Directory" (dict "Provider" .name "Group" $.Values.platform.directory.group) -}}
+{{- end -}}
+{{- /*
+The administrator rule, written only when the values decide it. Unset, Identity decides by its environment —
+on outside Development — and writing a default here would decide that for every environment the chart runs in.
+*/ -}}
+{{- $administratorsNeedSecondFactor := .Values.platform.userManagement.secondFactor.requiredForAdministrators -}}
+{{- if typeIs "bool" $administratorsNeedSecondFactor -}}
+{{- $_ := set $identity "Login" (dict "SecondFactor" (dict "RequiredForAdministrators" $administratorsNeedSecondFactor)) -}}
+{{- end -}}
+{{- $_ := set $settings "Identity" $identity -}}
+
+{{- $_ := set $settings "WorkflowTriggers" (include "lembos.workflowTriggerSettings" . | fromJson) -}}
+
+{{- /* No relay: Identity owes its account mail to the Worker, which sends it. */ -}}
+{{- $_ := set $settings "ConnectionStrings" (dict "temporal" (include "lembos.temporal.address" .)) -}}
+
+{{- include "lembos.settingsConfigMap" (dict "ctx" $ctx "settings" $settings) }}

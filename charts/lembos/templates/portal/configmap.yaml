@@ -1,0 +1,24 @@
+{{- $ctx := dict "root" . "component" "portal" -}}
+{{- $settings := include "lembos.commonSettings" . | fromJson -}}
+
+{{- /* The public origin: the browser is sent there to sign in, and the tokens it returns are issued by it. */ -}}
+{{- $_ := set $settings "Identity" (dict "Url" (include "lembos.origin" (dict "root" . "component" "identity"))) -}}
+
+{{- /*
+The Orchestrator in-cluster. The Portal calls it server-side with the signed-in person's token, so the hop
+needs no public name — and it is the hop the token crosses, so it is HTTPS against the services' own CA, or
+plain inside a mesh that encrypts it.
+*/ -}}
+{{- /* And its internal listener, where the Portal's watcher holds the subscriptions every page keeps up through. */ -}}
+{{- $orchestrator := include "lembos.componentName" (dict "root" . "component" "orchestrator") -}}
+{{- $scheme := include "lembos.listeners.scheme" . -}}
+{{- $_ := set $settings "PlatformServices" (dict
+  "Orchestrator" (printf "%s://%s:%s" $scheme $orchestrator (include "lembos.listeners.port" .))
+  "OrchestratorInternal" (printf "%s://%s-internal:%v" $scheme $orchestrator .Values.orchestrator.internalPort)) -}}
+
+{{- $_ := set $settings "AllowedHosts" (include "lembos.allowedHosts" $ctx) -}}
+
+{{- /* Per address, on signing in and opening a circuit; nothing on the circuit itself. */ -}}
+{{- $_ := set $settings "RateLimit" (include "lembos.rateLimitWindows" .Values.portal.rateLimit | fromJson) -}}
+
+{{- include "lembos.settingsConfigMap" (dict "ctx" $ctx "settings" $settings) }}

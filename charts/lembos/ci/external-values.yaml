@@ -1,0 +1,135 @@
+# Rendered by CI: every dependency external, every secret managed outside the chart, Gateway API instead of
+# Ingress, a high-available install, GitHub and Entra sign-in with GitHub as the directory, and cloud identities on
+# the Orchestrator's and the Worker's ServiceAccounts — one cloud each, so every kind renders.
+installMode: high-available
+global:
+  domain: idp.example.org
+  forwardedHeaders:
+    knownNetworks: ["10.244.0.0/16"]
+secrets:
+  existingSecret: lembos-platform
+  signIn:
+    GitHub:
+      existingSecret: lembos-github
+    Entra:
+      existingSecret: lembos-entra
+  credentials:
+    github-app:
+      existingSecret: lembos-github-app
+    mail:
+      existingSecret: lembos-smtp
+# The services' certificate from cert-manager, say: tls.crt, tls.key and ca.crt.
+listeners:
+  existingSecret: lembos-service-tls
+certificates:
+  identitySigning: {existingSecret: lembos-identity-signing}
+  identityDataProtection: {existingSecret: lembos-identity-dp}
+  orchestratorDataProtection: {existingSecret: lembos-orchestrator-dp}
+  portalDataProtection: {existingSecret: lembos-portal-dp}
+platform:
+  userManagement:
+    mode: DirectorySourced
+  directory:
+    group: acme
+    credential: github-app
+    roleBindings:
+      platform-admins: Administrator
+  integrations:
+    credentials:
+      github-app:
+        type: GitHubApp
+        appId: "123456"
+      # TLS from the first byte, on the 465 smtps:// implies, sending account mail alone: notifications stay in the
+      # inbox.
+      mail:
+        type: SmtpRelay
+        url: smtps://relay.example.org
+        security: Tls
+        username: lembos
+        uses:
+          mail: true
+    signIn:
+      GitHub:
+        enabled: true
+        type: GitHub
+      Entra:
+        enabled: true
+        type: Entra
+        tenantId: 00000000-0000-0000-0000-000000000000
+ingress:
+  enabled: false
+gateway:
+  enabled: true
+  parentRefs:
+    - name: public
+      namespace: gateway-system
+identity:
+  autoscaling: {enabled: true, minReplicas: 2, maxReplicas: 4}
+  podDisruptionBudget: {enabled: true}
+orchestrator:
+  autoscaling: {enabled: true, minReplicas: 2, maxReplicas: 4, targetMemoryUtilizationPercentage: 80}
+  # EKS: an IAM role through IRSA, which an AwsRole credential is assumed from.
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/lembos-orchestrator
+worker:
+  autoscaling: {enabled: true, scaler: keda}
+  # AKS: the managed identity an AzureAmbient credential names, through workload identity.
+  podLabels:
+    azure.workload.identity/use: "true"
+  serviceAccount:
+    annotations:
+      azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000
+# GKE: the metadata server on the node, and its address under Dataplane V2, and NodeLocal DNSCache.
+networkPolicy:
+  ingressController:
+    namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: gke-ingress}}
+  dns:
+    nodeLocal:
+      enabled: true
+  cloudIdentityEgress:
+    - to: [{ipBlock: {cidr: 169.254.169.252/32}}]
+      ports: [{protocol: TCP, port: 988}]
+    - to: [{ipBlock: {cidr: 169.254.169.254/32}}]
+      ports: [{protocol: TCP, port: 80}]
+postgresql:
+  mode: external
+  external:
+    host: pg.example.org
+    username: lembos
+    existingSecret: lembos-postgres
+    existingSecretPasswordKey: password
+    sslMode: VerifyFull
+    ca:
+      secretName: lembos-postgres-ca
+redis:
+  mode: external
+  external:
+    host: redis.example.org
+    port: 6380
+    existingSecret: lembos-redis
+    tls: true
+temporal:
+  mode: external
+  external:
+    host: temporal-frontend.temporal.svc
+    ca:
+      secretName: lembos-temporal-ca
+    clientCertificate:
+      existingSecret: lembos-temporal-client
+transcripts:
+  external:
+    bucket: lembos-transcripts
+    region: eu-west-1
+    existingSecret: lembos-transcripts
+    # A bucket in the landing zone's account, reached through a role from the keys above.
+    roleArn: arn:aws:iam::123456789012:role/lembos-transcripts
+    externalId: lembos
+    # An in-cluster MinIO beside S3 would be reached on 9000.
+    egress:
+      - to:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: minio
+        ports:
+          - {protocol: TCP, port: 9000}

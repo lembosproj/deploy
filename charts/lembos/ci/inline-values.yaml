@@ -1,0 +1,92 @@
+# Rendered by CI: secrets and key pairs given inline, as a throwaway installation would, a GitLab directory, the Grafana
+# dashboards as ConfigMaps, and the alerts as a PrometheusRule kube-prometheus-stack picks up.
+global:
+  forwardedHeaders:
+    knownNetworks: ["10.244.0.0/16"]
+secrets:
+  clientSecrets:
+    portal: cG9ydGFs
+  identityAdminPassword: Correct-horse-battery-9
+  signIn:
+    GitLab: {clientId: lembos, clientSecret: rendered-by-ci}
+    Okta: {clientId: lembos, clientSecret: rendered-by-ci}
+  credentials:
+    gitlab-directory: {secret: rendered-by-ci}
+    mail: {secret: rendered-by-ci}
+# A self-managed GitLab people sign in through and whose group is the directory, read with an API token the
+# installation declares, with its own field choices, and Okta beside it with a claim rewritten.
+platform:
+  userManagement:
+    mode: DirectorySourced
+  directory:
+    provider: GitLab
+    group: acme/engineering
+    credential: gitlab-directory
+    attributes:
+      email: [public_email, email]
+    roleBindings:
+      acme/engineering/platform: Administrator
+  integrations:
+    credentials:
+      gitlab-directory:
+        type: GitLabToken
+        url: https://gitlab.example.org
+      # Assumed with the Orchestrator's own identity, so no secret is asked for it.
+      aws-deployer:
+        type: AwsRole
+        roleArn: arn:aws:iam::123456789012:role/lembos-deployer
+        externalId: lembos
+      # The relay, its login's password inline above, offering email beside the inbox.
+      mail:
+        type: SmtpRelay
+        url: smtp://relay.example.org:587
+        username: lembos
+        uses:
+          mail: true
+          notifications: true
+    signIn:
+      GitLab:
+        enabled: true
+        type: GitLab
+        url: https://gitlab.example.org
+      Okta:
+        enabled: true
+        type: Okta
+        url: https://acme.okta.com
+        claims:
+          name: [name, preferred_username]
+certificates:
+  portalDataProtection:
+    certificate: |
+      -----BEGIN CERTIFICATE-----
+      MIIBfake
+      -----END CERTIFICATE-----
+    privateKey: |
+      -----BEGIN RSA PRIVATE KEY-----
+      MIIBfake
+      -----END RSA PRIVATE KEY-----
+networkPolicy:
+  create: false
+# A simple Temporal whose UI is published — behind Identity.
+temporal:
+  ui:
+    ingress:
+      enabled: true
+
+grafanaDashboards:
+  enabled: true
+prometheusRules:
+  enabled: true
+  labels:
+    release: kube-prometheus-stack
+  alertLabels:
+    team: platform
+# A MinIO for transcripts, with its keys inline — the setup job writes them into the release's Secret.
+transcripts:
+  mode: external
+  external:
+    bucket: lembos-transcripts
+    serviceUrl: http://minio.minio.svc:9000
+    forcePathStyle: true
+    accessKeyId: lembos
+    secretAccessKey: rendered-by-ci

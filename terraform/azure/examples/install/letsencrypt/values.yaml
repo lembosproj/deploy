@@ -1,0 +1,6 @@
+# The issuer's name, which ingresses give in cert-manager.io/cluster-issuer.
+name: letsencrypt
+# Where Let's Encrypt writes about expiring certificates. Empty registers without an address.
+email: ""
+# The ingress class that answers Let's Encrypt's HTTP-01 check.
+ingressClassName: traefik

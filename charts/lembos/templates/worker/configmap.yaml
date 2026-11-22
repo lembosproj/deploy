@@ -1,0 +1,87 @@
+{{- $ctx := dict "root" . "component" "worker" -}}
+{{- $directory := .Values.platform.directory -}}
+{{- $entry := include "lembos.directory.entry" . | fromJson -}}
+{{- $settings := include "lembos.commonSettings" . | fromJson -}}
+
+{{- /* Tokens come from the public origin, which is the issuer the APIs validate them against. */ -}}
+{{- $_ := set $settings "Identity" (dict "Url" (include "lembos.origin" (dict "root" . "component" "identity"))) -}}
+
+{{- /*
+The internal listeners, each on its own internal Service: the Orchestrator's internal schema and Identity's account
+surface answer 404 anywhere else. Everything the Worker asks of the platform goes there, but its tokens (above).
+*/ -}}
+{{- $identity := include "lembos.componentName" (dict "root" . "component" "identity") -}}
+{{- $orchestrator := include "lembos.componentName" (dict "root" . "component" "orchestrator") -}}
+{{- $scheme := include "lembos.listeners.scheme" . -}}
+{{- $_ := set $settings "PlatformServices" (dict
+  "OrchestratorInternal" (printf "%s://%s-internal:%v" $scheme $orchestrator .Values.orchestrator.internalPort)
+  "IdentityInternal" (printf "%s://%s-internal:%v" $scheme $identity .Values.identity.internalPort)) -}}
+
+{{- /*
+Directory policy, to the Worker alone: it is the only thing that reconciles. The provider as the sign-in entry spells
+it, which is what Identity links every account by.
+*/ -}}
+{{- $_ := set $settings "Directory" (dict
+  "Schedule" (dict "Provider" ($entry.name | default $directory.provider) "Interval" $directory.syncInterval)
+  "Deprovisioning" (dict
+    "MinimumRosterForRatio" $directory.deprovisioning.minimumRosterForRatio
+    "MaxRatio" $directory.deprovisioning.maxRatio
+    "MaxAbsolute" $directory.deprovisioning.maxAbsolute)
+  "RoleBindings" $directory.roleBindings) -}}
+{{- /*
+The directory's own settings, for the type the provider's entry has. Its address comes from the sign-in entry, so
+the two cannot name different instances. Never its credential: that is the Orchestrator's to hold, and the Worker is
+issued a token per read.
+*/ -}}
+{{- $directorySettings := index $settings "Directory" -}}
+{{- $signIn := dict -}}
+{{- with $entry.name -}}{{- $signIn = index $.Values.platform.integrations.signIn . -}}{{- end -}}
+{{- $type := $entry.type | default "" -}}
+{{- if eq $type "GitHub" -}}
+{{- $_ := set $directorySettings "GitHub" (dict "Enabled" true "Organization" $directory.group) -}}
+{{- else if eq $type "GitLab" -}}
+{{- $gitLab := dict "Enabled" true "Group" $directory.group -}}
+{{- with $signIn.url -}}{{- $_ := set $gitLab "Url" . -}}{{- end -}}
+{{- $_ := set $directorySettings "GitLab" $gitLab -}}
+{{- else if eq $type "Entra" -}}
+{{- $_ := set $directorySettings "Entra" (dict "Enabled" true "Group" $directory.group) -}}
+{{- else if eq $type "Okta" -}}
+{{- $_ := set $directorySettings "Okta" (dict "Enabled" true "Url" $signIn.url "Group" $directory.group) -}}
+{{- end -}}
+{{- with include "lembos.selectors" ($directory.attributes | default dict) | fromJson -}}
+{{- $_ := set $directorySettings "Attributes" . -}}
+{{- end -}}
+
+{{- /* No Service and no public name: the probes are the only thing that addresses the management listener. */ -}}
+{{- $_ := set $settings "AllowedHosts" (printf "%s;localhost" (include "lembos.componentName" $ctx)) -}}
+
+{{- /* The image sets where tool steps work on disk (/var/lib/lembos); the deployment sets how many at once, and what the pod measures beneath that ceiling (ADR012). */ -}}
+{{- $_ := set $settings "Tools" (dict
+  "Workspace" (dict
+    "MaxConcurrentSteps" .Values.worker.maxConcurrentSteps
+    "CacheRetention" .Values.worker.cacheRetention)
+  "Capacity" (dict
+    "TargetCpuUsage" .Values.worker.capacity.targetCpuUsage
+    "TargetMemoryUsage" .Values.worker.capacity.targetMemoryUsage
+    "MinimumFreeDiskMegabytes" .Values.worker.capacity.minimumFreeDiskMegabytes
+    "ReservedDiskPerStepMegabytes" .Values.worker.capacity.reservedDiskPerStepMegabytes)) -}}
+{{- /* When a quiet group is checked against the Temporal workflows meant to be running it (ADR012). */ -}}
+{{- $_ := set $settings "Workflows" (dict
+  "Liveness" (dict
+    "QuietFor" .Values.worker.liveness.quietFor
+    "SweepInterval" .Values.worker.liveness.sweepInterval)) -}}
+{{- $_ := set $settings "ConnectionStrings" (dict "temporal" (include "lembos.temporal.address" .)) -}}
+{{- /*
+Everything the platform mails goes out from here: notifications, which lead into the Portal, and Identity's account
+mail. Only who it comes from: the relay is a credential the Orchestrator issues for each message (ADR019).
+*/ -}}
+{{- $_ := set $settings "Notifications" (dict "PortalUrl" (include "lembos.origin" (dict "root" . "component" "portal"))) -}}
+{{- $_ := set $settings "Mail" (dict "FromAddress" .Values.mail.fromAddress "FromName" .Values.mail.fromName) -}}
+
+{{- /* Whether to register the transcript and audit sweeps at all; the Orchestrator owns the ages they sweep by. */ -}}
+{{- $_ := set $settings "Transcripts" (dict "Retention" .Values.platform.transcripts.retention) -}}
+{{- $_ := set $settings "Audit" (dict "Retention" .Values.platform.audit.retention) -}}
+{{- /* Whether to register the drift sweep at all; the Orchestrator decides which placements are due. */ -}}
+{{- $_ := set $settings "Drift" (dict "Interval" .Values.platform.drift.interval) -}}
+
+{{- include "lembos.settingsConfigMap" (dict "ctx" $ctx "settings" $settings) }}

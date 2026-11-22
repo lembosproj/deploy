@@ -1,0 +1,25 @@
+{{- /*
+Traefik's half of reaching a service's HTTPS listener: a ServersTransport per published service, verifying the
+service's certificate against the CA it chains to under the Service's own name. Traefik dials the pod's
+address, so without the name it would check the certificate against an IP the certificate never carries. Its
+Service names the transport (lembos.serviceTraefikAnnotations); rendered only where Traefik's CRDs are.
+*/ -}}
+{{- if and .Values.ingress.enabled (include "lembos.listeners.tls" .) (.Capabilities.APIVersions.Has "traefik.io/v1alpha1/ServersTransport") }}
+{{- range $route := include "lembos.routes" . | fromJsonArray }}
+{{- if $route.tls }}
+{{- $ctx := dict "root" $ "component" $route.component }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+spec:
+  serverName: {{ include "lembos.componentName" $ctx }}
+  rootCAs:
+    - secret: {{ include "lembos.listeners.caSecretName" $ }}
+{{- end }}
+{{- end }}
+{{- end }}

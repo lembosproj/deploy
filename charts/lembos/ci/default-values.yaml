@@ -1,0 +1,26 @@
+# Rendered by CI: the chart's defaults, plus the two values that have none — the relay the platform's mail leaves
+# through and how it signs in there, and where the ingress controller runs.
+global:
+  forwardedHeaders:
+    knownNetworks: ["10.244.0.0/16"]
+
+platform:
+  integrations:
+    credentials:
+      mail:
+        type: SmtpRelay
+        url: smtp://relay.example.org:587
+        username: lembos
+        uses:
+          mail: true
+          notifications: true
+
+secrets:
+  credentials:
+    mail:
+      secret: rendered-by-ci
+
+# The ingress controller the policies admit, which the chart requires.
+networkPolicy:
+  ingressController:
+    namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}

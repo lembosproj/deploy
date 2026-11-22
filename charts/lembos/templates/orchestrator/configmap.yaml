@@ -1,0 +1,141 @@
+{{- $ctx := dict "root" . "component" "orchestrator" -}}
+{{- $settings := include "lembos.commonSettings" . | fromJson -}}
+
+{{- /*
+The one bit of the role bindings this service needs: whether to refuse role changes the next directory sync
+would revert.
+*/ -}}
+{{- $_ := set $settings.UserManagement "DirectoryOwnsRoles" (gt (len .Values.platform.directory.roleBindings) 0) -}}
+{{- /* Here alone: the Orchestrator is where a person is invited or provisioned, and given the role they start with. */ -}}
+{{- $_ := set $settings.UserManagement "DefaultRole" .Values.platform.userManagement.defaultRole -}}
+
+{{- /*
+The public origin is the issuer this API validates tokens against. Discovery and introspection go to the Service, so
+a broken ingress route does not stop this API authenticating requests (the platform's ADR009).
+*/ -}}
+{{- $_ := set $settings "Identity" (dict
+  "Url" (include "lembos.origin" (dict "root" . "component" "identity"))
+  "InternalUrl" (printf "%s://%s:%s" (include "lembos.listeners.scheme" .) (include "lembos.componentName" (dict "root" . "component" "identity")) (include "lembos.listeners.port" .))
+  "DefaultAdmin" (dict "Email" .Values.platform.userManagement.bootstrapAdmin.email)) -}}
+{{- $_ := set $settings "Cors" (dict "AllowedOrigins" (include "lembos.origin" (dict "root" . "component" "portal"))) -}}
+{{- /*
+Every event a group's webhook is sent says it comes from the Portal and links into it (ADR020): the origin the Worker's
+notification links lead into too.
+*/ -}}
+{{- $_ := set $settings "Webhooks" (dict "PortalUrl" (include "lembos.origin" (dict "root" . "component" "portal"))) -}}
+{{- /* The port the internal schema answers on alone. Kestrel listens on it too; see the Deployment. */ -}}
+{{- $_ := set $settings "Internal" (dict "Port" (int .Values.orchestrator.internalPort)) -}}
+{{- /* The internal Service too: the Worker and the Portal's watcher reach the internal listener by that name. */ -}}
+{{- $internal := include "lembos.serviceHosts" (dict "root" . "name" (printf "%s-internal" (include "lembos.componentName" $ctx))) -}}
+{{- $_ := set $settings "AllowedHosts" (printf "%s;%s" (include "lembos.allowedHosts" $ctx) $internal) -}}
+{{- /* The Northwind sample, which this service seeds. Unset keys are left out, so the service's own defaults hold. */ -}}
+{{- $sample := .Values.platform.sampleData -}}
+{{- $sampleData := dict "Enabled" $sample.enabled "Cloud" $sample.cloud -}}
+{{- with $sample.emailDomain }}{{- $_ := set $sampleData "EmailDomain" . -}}{{- end }}
+{{- with $sample.azure.subscriptionId }}{{- $_ := set $sampleData "AzureSubscriptionId" . -}}{{- end }}
+{{- with $sample.azure.location }}{{- $_ := set $sampleData "AzureLocation" . -}}{{- end }}
+{{- with $sample.azure.kubernetesVersion }}{{- $_ := set $sampleData "AzureKubernetesVersion" . -}}{{- end }}
+{{- with $sample.azure.nodeVmSize }}{{- $_ := set $sampleData "AzureNodeVmSize" . -}}{{- end }}
+{{- with $sample.azure.clientId }}{{- $_ := set $sampleData "AzureClientId" . -}}{{- end }}
+{{- with $sample.azure.tenantId }}{{- $_ := set $sampleData "AzureTenantId" . -}}{{- end }}
+{{- $_ := set $settings "SampleData" $sampleData -}}
+{{- $_ := set $settings "WorkflowTriggers" (include "lembos.workflowTriggerSettings" . | fromJson) -}}
+{{- $_ := set $settings "ConnectionStrings" (dict "temporal" (include "lembos.temporal.address" .)) -}}
+
+{{- /*
+Step transcripts. On a volume, the directory is the image's (/var/lib/lembos/transcripts), which the Deployment
+mounts the volume over; in a bucket, everything but the keys, which arrive from a Secret; in a container, everything,
+since the pod signs in as its own identity.
+*/ -}}
+{{- $transcripts := dict "Retention" .Values.platform.transcripts.retention -}}
+{{- if and (eq (include "lembos.transcripts.mode" .) "external") (eq .Values.transcripts.external.provider "azureBlob") -}}
+{{- $external := .Values.transcripts.external -}}
+{{- $_ := set $transcripts "Store" "AzureBlob" -}}
+{{- $_ := set $transcripts "AzureBlob" (dict
+  "ServiceUrl" $external.azureBlob.serviceUrl
+  "Container" $external.azureBlob.container
+  "Prefix" $external.prefix
+  "ClientId" $external.azureBlob.clientId) -}}
+{{- else if eq (include "lembos.transcripts.mode" .) "external" -}}
+{{- $bucket := .Values.transcripts.external -}}
+{{- $_ := set $transcripts "Store" "S3" -}}
+{{- $_ := set $transcripts "S3" (dict
+  "Bucket" $bucket.bucket
+  "Prefix" $bucket.prefix
+  "Region" $bucket.region
+  "ServiceUrl" $bucket.serviceUrl
+  "ForcePathStyle" $bucket.forcePathStyle
+  "RoleArn" $bucket.roleArn
+  "ExternalId" $bucket.externalId) -}}
+{{- else -}}
+{{- $_ := set $transcripts "Store" "Disk" -}}
+{{- end -}}
+{{- $_ := set $settings "Transcripts" $transcripts -}}
+
+{{- /* How long the audit trail keeps an entry, and how many of each entity's whatever their age: this service decides what is due. */ -}}
+{{- $_ := set $settings "Audit" (dict
+  "Retention" .Values.platform.audit.retention
+  "KeepPerEntity" .Values.platform.audit.keepPerEntity) -}}
+
+{{- /* Which placements are due a drift check: this service decides, and the Worker's sweep asks it (ADR005). */ -}}
+{{- $_ := set $settings "Drift" (dict "Interval" .Values.platform.drift.interval) -}}
+
+{{- /*
+Each caller's windows, for callers outside the platform, and the clients an operator has left out of them.
+*/ -}}
+{{- $rateLimit := include "lembos.rateLimitWindows" (omit .Values.orchestrator.rateLimit "exemptClients") | fromJson -}}
+{{- $_ := set $rateLimit "ExemptClients" .Values.orchestrator.rateLimit.exemptClients -}}
+{{- $_ := set $settings "RateLimit" $rateLimit -}}
+
+{{- /*
+The credentials the installation declares, as they were stated: the Orchestrator reconciles each into a credential
+and checks the rest — the identity its type needs, how each prefix is written. Unset fields are left out. The
+secret, for a type that has one, arrives from a Secret, and goes to this service alone.
+*/ -}}
+{{- $installation := dict -}}
+{{- range $name, $entry := include "lembos.credentials.declared" . | fromJson -}}
+{{- $credential := dict "Type" ($entry.type | default "HttpsToken") -}}
+{{- range $key := list "namespace" "owner" "description" "username" "appId" "apiUrl" "hostKeyFingerprint" "tenantId" "roleArn" "externalId" "clientCertificate" "url" "host" "emulatorUrl" "cloud" "serverUrl" "certificateAuthority" "security" "serviceAccount" "accountId" -}}
+{{- with index $entry $key -}}
+{{- $_ := set $credential (title $key) . -}}
+{{- end -}}
+{{- end -}}
+{{- with ($entry.uses | default dict).sourceAccess -}}
+{{- $_ := set $credential "SourceAccess" . -}}
+{{- end -}}
+{{- /*
+What the platform's notifications go out through: the Slack app or Teams bot they are posted with, and the relay that
+offers them as email. The Orchestrator offers each channel, and issues what it needs, for these alone.
+*/ -}}
+{{- if ($entry.uses | default dict).notifications -}}
+{{- $_ := set $credential "Notifications" true -}}
+{{- end -}}
+{{- /* The relay the platform's mail leaves through, which the Orchestrator issues to the Worker for each message (ADR019). */ -}}
+{{- if ($entry.uses | default dict).mail -}}
+{{- $_ := set $credential "Mail" true -}}
+{{- end -}}
+{{- /* The one the directory is read with, marked so the Orchestrator issues it for that use and records each read on it. */ -}}
+{{- if and (include "lembos.directory.entry" $ | fromJson).type (eq (lower $name) (lower ($.Values.platform.directory.credential | default ""))) -}}
+{{- $_ := set $credential "Directory" true -}}
+{{- end -}}
+{{- $_ := set $installation $name $credential -}}
+{{- end -}}
+{{- /*
+The release's MailPit as the relay when nothing else is, declared as the app host declares its own so mail takes the
+path it would anywhere else (ADR019). In clear and without a login — a catcher inside the release — and offering
+notifications, so email is offered as a relay would offer it.
+*/ -}}
+{{- if include "lembos.mail.mailpit" . -}}
+{{- $_ := set $installation "mailpit" (dict
+  "Type" "SmtpRelay"
+  "Description" "The mail catcher this release sends through."
+  "Url" (printf "smtp://%s:1025" (include "lembos.componentName" (dict "root" . "component" "mailpit")))
+  "Security" "None"
+  "Mail" true
+  "Notifications" true) -}}
+{{- end -}}
+{{- if $installation -}}
+{{- $_ := set $settings "Credentials" (dict "Installation" $installation) -}}
+{{- end -}}
+
+{{- include "lembos.settingsConfigMap" (dict "ctx" $ctx "settings" $settings) }}

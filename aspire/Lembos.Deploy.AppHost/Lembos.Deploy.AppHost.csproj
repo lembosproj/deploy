@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UserSecretsId>lembos-deploy-apphost</UserSecretsId>
+    <IsAspireHost>true</IsAspireHost>
+    <!-- ASPIRECERTIFICATES001: WithoutHttpsCertificate, which keeps Redis on plain TCP, is still marked for evaluation. -->
+    <NoWarn>$(NoWarn);ASPIRECERTIFICATES001</NoWarn>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>moderate</NuGetAuditLevel>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The app host's build targets; its dashboard and DCP come from the Aspire CLI bundle. -->
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.0" />
+    <PackageReference Include="CommunityToolkit.Aspire.Hosting.K3s" Version="17.0.0" />
+    <PackageReference Include="CommunityToolkit.Aspire.Hosting.MailPit" Version="17.0.0" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.0.0" />
+    <PackageReference Include="Aspire.Hosting.Redis" Version="17.0.0" />
+  </ItemGroup>
+
+</Project>

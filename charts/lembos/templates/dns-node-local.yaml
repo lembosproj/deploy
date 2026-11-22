@@ -1,0 +1,26 @@
+{{- /*
+DNS to the node's own cache for every pod of the release, where the network plugin is Cilium: it classes a node's
+address as the host and matches no ipBlock to it, so the NetworkPolicies' cidrs rule cannot reach the cache there.
+Cilium allows what any policy selecting a pod allows, so this adds to the NetworkPolicies rather than replacing them.
+*/ -}}
+{{- with .Values.networkPolicy }}
+{{- if and .create .dns.nodeLocal.enabled (eq .dns.nodeLocal.mode "cilium") }}
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "lembos.fullname" $ }}-dns-node-local
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" (dict "root" $ "component" "dns") | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+  egress:
+    - toEntities: [host]
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+{{- end }}
+{{- end }}

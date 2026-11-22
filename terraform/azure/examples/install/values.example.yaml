@@ -1,0 +1,39 @@
+# Your own values for the Lembos chart, applied after the module's and this example's (lembos.tf). Copy this file to
+# values.yaml and change what is yours. The chart's values.yaml describes every setting.
+#
+# The example already sets the domain, the ingress's issuer, the mail relay and its Secret, the network policy for
+# Traefik and KEDA, and the Worker's scaler. Set those here only to change them.
+
+platform:
+  userManagement:
+    # SelfManaged: administrators invite people, who set their own passwords. DirectorySourced reads them from a
+    # directory instead (the chart's README, Onboarding from a directory).
+    mode: SelfManaged
+    bootstrapAdmin:
+      # The first administrator, who signs in with the password `terraform output admin_password` reads, and is asked to
+      # set up an authenticator app. An address you read.
+      email: admin@example.com
+
+  # The Northwind Retail Group sample: invented teams, systems and environments to try the platform with. Seeded once,
+  # on the first start. Turn it on before the first apply to have it.
+  sampleData:
+    enabled: false
+    # On Azure, built in your subscription as the Worker's identity, which then needs Contributor and User Access
+    # Administrator on it (worker_roles in terraform.tfvars). The sandbox is published and built at once, on two nodes;
+    # production stays a draft, since it needs more than a trial subscription has. What is built there is billed.
+    # cloud: azure
+    # azure:
+    #   subscriptionId: 00000000-0000-0000-0000-000000000000
+    #   location: italynorth                  # a region with 4 vCPUs free for the sandbox's two nodes
+    #   kubernetesVersion: "1.36"             # one AKS offers there: az aks get-versions --location <region>
+    #   nodeVmSize: Standard_D2as_v7          # only where the region refuses the stage's size, as a trial's may
+    #   clientId: 00000000-0000-0000-0000-000000000000   # terraform output worker_identity
+    # The sample's five people are invited at this domain, so their mail must reach you (the platform's
+    # docs/platform-configuration.md, Trying the sample with real people).
+    # emailDomain: example.com
+
+# The Temporal UI at temporal.<domain>, for administrators, through the same sign-in.
+temporal:
+  ui:
+    ingress:
+      enabled: true

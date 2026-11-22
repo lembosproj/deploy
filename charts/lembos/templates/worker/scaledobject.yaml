@@ -1,0 +1,84 @@
+{{- /*
+The Worker's fleet scaled on the tool steps waiting on the execution queues, with CPU and memory beside them: a pod
+holds a step back when its own capacity says so (worker.capacity), and a held step is backlog. KEDA makes the
+HorizontalPodAutoscaler itself, so hpa.yaml skips the Worker when this renders.
+*/ -}}
+{{- $ctx := dict "root" . "component" "worker" -}}
+{{- $values := .Values.worker -}}
+{{- if and (include "lembos.autoscaling" $ctx) (eq (default "hpa" $values.autoscaling.scaler) "keda") }}
+{{- $authentication := $values.autoscaling.keda.triggerAuthentication | default (include "lembos.componentName" $ctx) }}
+{{- if not $values.autoscaling.keda.triggerAuthentication }}
+# What KEDA presents to the frontend to read the queues' backlog: the platform's client certificate, or Temporal
+# Cloud's API key — the frontend answers nobody without one.
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ $authentication }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+spec:
+  secretTargetRef:
+    {{- with include "lembos.temporal.clientSecret" . }}
+    - {parameter: cert, name: {{ . }}, key: tls.crt}
+    - {parameter: key, name: {{ . }}, key: tls.key}
+    {{- end }}
+    {{- with include "lembos.temporal.ca" . | fromJson }}
+    {{- if .secretName }}
+    - {parameter: ca, name: {{ .secretName }}, key: {{ .key }}}
+    {{- end }}
+    {{- end }}
+    {{- with include "lembos.temporal.apiKey" . | fromJson }}
+    {{- if .secretName }}
+    - {parameter: apiKey, name: {{ .secretName }}, key: {{ .key }}}
+    {{- end }}
+    {{- end }}
+---
+{{- end }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ include "lembos.componentName" $ctx }}
+  minReplicaCount: {{ $values.autoscaling.minReplicas }}
+  maxReplicaCount: {{ $values.autoscaling.maxReplicas }}
+  pollingInterval: {{ $values.autoscaling.keda.pollingInterval }}
+  cooldownPeriod: {{ $values.autoscaling.keda.cooldownPeriod }}
+  {{- with $values.autoscaling.behavior }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        {{- toYaml . | nindent 8 }}
+  {{- end }}
+  triggers:
+    {{- /* One trigger per execution queue: a tool step is an activity on its tool's queue. */}}
+    {{- range $queue := list "execution-modules" "execution-helm" }}
+    - type: temporal
+      metadata:
+        endpoint: {{ include "lembos.temporal.clusterAddress" $ | quote }}
+        namespace: default
+        taskQueue: {{ $queue | quote }}
+        queueTypes: activity
+        targetQueueSize: {{ $values.autoscaling.keda.targetQueueSize | quote }}
+        activationTargetQueueSize: {{ $values.autoscaling.keda.activationTargetQueueSize | quote }}
+      authenticationRef:
+        name: {{ $authentication }}
+    {{- end }}
+    {{- with $values.autoscaling.targetCPUUtilizationPercentage }}
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: {{ . | quote }}
+    {{- end }}
+    {{- with $values.autoscaling.targetMemoryUtilizationPercentage }}
+    - type: memory
+      metricType: Utilization
+      metadata:
+        value: {{ . | quote }}
+    {{- end }}
+{{- end }}

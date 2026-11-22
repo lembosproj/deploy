@@ -1,0 +1,34 @@
+# Packaged charts, and the dependencies `helm dependency build` fetches from what Chart.lock pins. The lock
+# itself is committed: it is the pin.
+dist/
+*.tgz
+
+# Terraform working state. A module commits no lock file: whoever applies it locks the providers.
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# A maintainer's own apply of the Azure module, with its state, values and the Secrets it writes: real addresses,
+# real ids, and passwords in the state. Kept beside the examples it starts from, never committed.
+terraform/azure/examples/.local/
+
+# What a person running examples/install in place writes beside it: the cluster's kubeconfig, their chart values, and
+# their settings and secrets. Only the .example files are the example's.
+terraform/azure/examples/install/kubeconfig
+terraform/azure/examples/install/values.yaml
+terraform/azure/examples/install/*.tfvars
+
+.DS_Store
+.idea/
+.vscode/
+node_modules/
+
+# .NET build output, and the app host's kubeconfigs for the local cluster (credentials).
+bin/
+obj/
+.k3s/
+
+# The walkthrough's screens (aspire/Lembos.Deploy.Walkthrough), copied to lembos.dev from here.
+artifacts/

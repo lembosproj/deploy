@@ -1,0 +1,147 @@
+{{- /*
+The alerts that mean the platform is not doing its job, as one PrometheusRule for the Prometheus Operator. Each reads
+a metric a dashboard already shows; the chart README's Alerts says what each needs and what to look at first.
+
+Every alert carries the release's namespace as `namespace`: the Operator hands an AlertmanagerConfig only the alerts
+labelled with its own namespace, and two installs in one cluster stay apart.
+*/ -}}
+{{- if .Values.prometheusRules.enabled }}
+{{- $rules := .Values.prometheusRules }}
+{{- $ctx := dict "root" . "component" "alerts" }}
+{{- $release := printf "{k8s_namespace_name=%q}" .Release.Namespace }}
+{{- $services := printf "{k8s_namespace_name=%q, k8s_deployment_name=~%q}" .Release.Namespace (printf "%s-(identity|orchestrator|portal|worker)" (include "lembos.fullname" .)) }}
+{{- /* Every queue the Worker serves, as PlatformWorkflows in the platform names them, each tool's check queue among them. */}}
+{{- $queues := printf "{%s, taskqueue=~%q}" $rules.temporalSelector "execution|execution-modules|execution-helm|execution-modules-checks|execution-helm-checks|identity-sync|notifications|directory-sync|drift" }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}
+  namespace: {{ $rules.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+    {{- with $rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with $rules.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  groups:
+    - name: lembos
+      rules:
+        {{- with $rules.triggersOwed }}
+        {{- if .enabled }}
+        - alert: LembosWorkflowTriggersOwed
+          expr: >-
+            max by (service_name) (lembos_workflow_triggers_oldest_age_seconds{{ $release }})
+            > {{ include "lembos.seconds" (dict "value" .oldestAge "path" "prometheusRules.triggersOwed.oldestAge") }}
+          for: {{ include "lembos.duration" (dict "value" .for "path" "prometheusRules.triggersOwed.for") }}
+          labels:
+            {{- include "lembos.alertLabels" (dict "root" $ "severity" .severity) | nindent 12 }}
+          annotations:
+            summary: {{`"{{ $labels.service_name }} has owed a workflow for {{ $value | humanizeDuration }} without starting it"`}}
+            description: >-
+              {{`{{ $labels.service_name }} committed a change that needs a workflow — an invitation, a role change, a
+              release — and Temporal has not started it. Nothing that crosses services happens until it does. Look first
+              at whether {{ $labels.service_name }} reaches Temporal: its log says why a start failed, and
+              lembos_workflow_triggers_failed_total rising means starts are refused, flat that none is being tried.`}}
+            {{- with $rules.alertAnnotations }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        {{- end }}
+        {{- end }}
+        {{- with $rules.workWaiting }}
+        {{- if .enabled }}
+        {{- $age := include "lembos.seconds" (dict "value" .backlogAge "path" "prometheusRules.workWaiting.backlogAge") }}
+        - alert: LembosWorkWaiting
+          expr: >-
+            max by (taskqueue) (approximate_backlog_age_seconds{{ $queues }}) > {{ $age }}
+            unless on (taskqueue)
+            sum by (taskqueue) (increase(poll_success{{ $queues }}[{{ .backlogAge }}])) > 0
+          for: {{ include "lembos.duration" (dict "value" .for "path" "prometheusRules.workWaiting.for") }}
+          labels:
+            {{- include "lembos.alertLabels" (dict "root" $ "severity" .severity) | nindent 12 }}
+          annotations:
+            summary: {{`"Work has waited {{ $value | humanizeDuration }} on the {{ $labels.taskqueue }} queue, and no Worker is taking it"`}}
+            description: >-
+              {{`Temporal has handed none of {{ $labels.taskqueue }}'s tasks to a poller for as long as the oldest has
+              waited, so the tool steps, checks or syncs on it are queued rather than refused. Look first at the queue's
+              pollers in the Temporal UI: none means no Worker serves it — the Worker scaled to zero or crash-looping,
+              or a fleet deployed without that tool; pollers there, with the Worker at worker.autoscaling.maxReplicas,
+              means every pod holds as many steps as worker.capacity admits.`}}
+            {{- with $rules.alertAnnotations }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        {{- end }}
+        {{- end }}
+        {{- with $rules.directorySync }}
+        {{- if .enabled }}
+        - alert: LembosDirectorySyncFailing
+          expr: >-
+            sum by (outcome) (increase(lembos_directory_sync_failures_total{{ $release }}[{{ include "lembos.duration" (dict "value" .failureWindow "path" "prometheusRules.directorySync.failureWindow") }}])) > 0
+            or
+            label_replace(min(lembos_directory_sync_last_success_age_seconds{{ $release }})
+              > {{ include "lembos.seconds" (dict "value" .lastSuccessAge "path" "prometheusRules.directorySync.lastSuccessAge") }},
+              "outcome", "stale", "", "")
+          for: {{ include "lembos.duration" (dict "value" .for "path" "prometheusRules.directorySync.for") }}
+          labels:
+            {{- include "lembos.alertLabels" (dict "root" $ "severity" .severity) | nindent 12 }}
+          annotations:
+            summary: {{`"The directory sync is not keeping the platform's people in step with the directory ({{ $labels.outcome }})"`}}
+            description: >-
+              {{`{{ if eq $labels.outcome "refused" }}The deprovisioning guard refused a sync: the roster had shrunk
+              by more than platform.directory.deprovisioning allows, so nobody was archived and nobody already known
+              was brought up to date. Read the Worker's "Refusing to archive" line, and check the directory before
+              loosening the guard.{{ else if eq $labels.outcome "stale" }}No directory sync has been seen to succeed
+              for {{ $value | humanizeDuration }}, and none has failed either. Look for the directory-sync schedule in
+              the Temporal UI, and at the directory-sync queue's pollers.{{ else }}A directory sync failed once its
+              retries were spent. Find the directory-sync workflow in the Temporal UI for why: most often the credential
+              the directory is read with, or the group it names.{{ end }}`}}
+            {{- with $rules.alertAnnotations }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        {{- end }}
+        {{- end }}
+        {{- with $rules.podsRestarting }}
+        {{- if .enabled }}
+        - alert: LembosPodsRestarting
+          expr: >-
+            sum by (k8s_deployment_name) (changes(k8s_container_restarts{{ $services }}[{{ include "lembos.duration" (dict "value" .window "path" "prometheusRules.podsRestarting.window") }}])) > 0
+          for: {{ include "lembos.duration" (dict "value" .for "path" "prometheusRules.podsRestarting.for") }}
+          labels:
+            {{- include "lembos.alertLabels" (dict "root" $ "severity" .severity) | nindent 12 }}
+          annotations:
+            summary: {{`"{{ $labels.k8s_deployment_name }} keeps restarting"`}}
+            description: >-
+              {{`{{ $labels.k8s_deployment_name }}'s containers have restarted again and again. Look first at what the
+              last one died of: kubectl describe pod gives its last state — OOMKilled means resources.limits.memory is
+              too small for it — and kubectl logs --previous its last words; a service that refuses to start names the
+              setting it refused.`}}
+            {{- with $rules.alertAnnotations }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        {{- end }}
+        {{- end }}
+        {{- with $rules.serviceUnavailable }}
+        {{- if .enabled }}
+        - alert: LembosServiceUnavailable
+          expr: >-
+            max by (k8s_deployment_name) (k8s_deployment_available{{ $services }})
+            < max by (k8s_deployment_name) (k8s_deployment_desired{{ $services }})
+          for: {{ include "lembos.duration" (dict "value" .for "path" "prometheusRules.serviceUnavailable.for") }}
+          labels:
+            {{- include "lembos.alertLabels" (dict "root" $ "severity" .severity) | nindent 12 }}
+          annotations:
+            summary: {{`"{{ $labels.k8s_deployment_name }} has {{ $value }} pods ready, fewer than it asks for"`}}
+            description: >-
+              {{`Look first at the pods that are not ready, with kubectl describe: Pending is scheduling — resources,
+              a node selector, a volume; CrashLoopBackOff is the service refusing to start, and its log says why;
+              Running and not ready is its readiness check failing, usually PostgreSQL, Redis or Identity out of its
+              reach.`}}
+            {{- with $rules.alertAnnotations }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        {{- end }}
+        {{- end }}
+{{- end }}

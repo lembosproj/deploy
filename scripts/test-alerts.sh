@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# The chart's alerts against the quickstart, each provoked and watched until it fires, then repaired and watched until
+# it clears — so an alert that never fires, or never stops, is found here rather than in an outage. The quickstart's
+# Prometheus evaluates the chart's own rules (the app host's prometheus-rules resource), with the chart's defaults:
+# each wait is as long as a threshold, its `for`, and the condition taking effect make it.
+#
+#   scripts/test-alerts.sh                          every alert, one after another — about three hours
+#   scripts/test-alerts.sh pods-restarting ...      the ones named
+#
+# Alerts that do not disturb each other can run at once from two shells: directory-sync and pods-restarting touch
+# only the Worker's settings and the Portal, so they suit running beside one another and before the rest.
+# triggers-owed needs a change that crosses services while Temporal is down, made from the Portal when it asks for
+# one — an invitation will do. Run from the repository root, with `aspire start` up.
+set -uo pipefail
+
+source scripts/k3s-env.sh
+k() { kubectl --namespace lembos "$@"; }
+
+prometheus="$(docker ps --format '{{.Names}}' | grep -E '^prometheus-' | head -1)"
+[[ -n "$prometheus" ]] || { echo "The quickstart is not running: aspire start, from the repository root."; exit 1; }
+failures=0
+
+say() { echo "$(date +%H:%M:%S)  $*"; }
+
+# Runs a change to the quickstart, and stops the whole script if it fails. A scenario that cannot set up or repair what
+# it breaks leaves the quickstart in a state the next one would misread, so going on would only produce wrong results.
+# Not `set -e`: an alert that does not fire is counted by `await`, and the scenario still repairs what it broke.
+run() {
+  local output
+  output="$("$@" 2>&1)" || { say "STOP  $1 failed, and the quickstart may need repairing by hand:"; echo "$output" >&2; exit 1; }
+}
+
+# The firing alerts named $1, one line each: the label that tells them apart, and the summary.
+firing() {
+  docker exec "$prometheus" wget -qO- http://localhost:9090/api/v1/alerts \
+    | jq -r --arg name "$1" '.data.alerts[] | select(.labels.alertname == $name and .state == "firing")
+        | "\(.labels.service_name // .labels.taskqueue // .labels.outcome // .labels.k8s_deployment_name): \(.annotations.summary)"'
+}
+
+# Waits up to $3 minutes for $1 to be firing (or, with $2 = clears, to fire no more).
+await() {
+  local name=$1 until=$2 minutes=$3 started=$SECONDS
+  while ((SECONDS - started < minutes * 60)); do
+    local now; now="$(firing "$name")"
+    if [[ "$until" == fires && -n "$now" ]] || [[ "$until" == clears && -z "$now" ]]; then
+      say "ok    $name $until after $(((SECONDS - started) / 60))m${now:+ — $now}"
+      return 0
+    fi
+    sleep 30
+  done
+  say "FAIL  $name did not $until within ${minutes}m"
+  failures=$((failures + 1))
+  return 1
+}
+
+temporal() { k exec deploy/lembos-temporal -- temporal "$@"; }
+
+# ── The scenarios ──
+
+# The Worker's queues with nothing polling them: the Worker scaled to zero, its autoscaler put aside for the length
+# of it. The next liveness sweep waits on `execution`, and so does any work started meanwhile.
+work-waiting() {
+  local autoscaler; autoscaler="$(k get hpa lembos-worker -o json | jq 'del(.metadata.resourceVersion, .metadata.uid, .metadata.creationTimestamp, .metadata.managedFields, .status)')"
+  run k delete hpa lembos-worker
+  run k scale deploy/lembos-worker --replicas=0
+  say "the Worker is scaled to zero — check a connection from the Portal to see it wait too"
+  await LembosWorkWaiting fires 30
+  run k scale deploy/lembos-worker --replicas=1
+  run k apply -f - <<< "$autoscaler"
+  await LembosWorkWaiting clears 15
+}
+
+# Triggers owed: Temporal stopped, and a change that needs a workflow committed meanwhile.
+triggers-owed() {
+  run k scale deploy/lembos-temporal --replicas=0
+  say "Temporal is stopped — invite someone from the Portal, so a trigger is owed"
+  await LembosWorkflowTriggersOwed fires 40
+  run k scale deploy/lembos-temporal --replicas=1
+  await LembosWorkflowTriggersOwed clears 20
+}
+
+# The directory's credentials broken: a directory-sourced platform read through GitHub with a GitHub App key GitHub
+# never issued, declared as the installation credential a directory is read with. The sync's retries take a quarter of
+# an hour before it fails. Repaired by turning the directory, its sign-in and its credential off and removing the
+# schedule it left; the alert clears once the failure has left prometheusRules.directorySync.failureWindow.
+directory-sync() {
+  local key; key="$(mktemp)"
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$key" 2>/dev/null
+  run helm upgrade lembos charts/lembos --namespace lembos --reuse-values --wait --timeout 10m \
+    --set platform.userManagement.mode=DirectorySourced \
+    --set platform.directory.provider=GitHub --set-string platform.directory.group=lembos-alert-test \
+    --set platform.directory.credential=alert-test-directory \
+    --set platform.integrations.signIn.GitHub.enabled=true --set platform.integrations.signIn.GitHub.type=GitHub \
+    --set-string secrets.signIn.GitHub.clientId=lembos-alert-test \
+    --set-string secrets.signIn.GitHub.clientSecret=lembos-alert-test \
+    --set platform.integrations.credentials.alert-test-directory.enabled=true \
+    --set platform.integrations.credentials.alert-test-directory.type=GitHubApp \
+    --set-string platform.integrations.credentials.alert-test-directory.appId=1 \
+    --set-file secrets.credentials.alert-test-directory.secret="$key"
+  rm -f "$key"
+  # Now rather than at the next interval: the alert is about the sync failing, not about waiting for one. The Worker
+  # registers the schedule when it starts, so it is given five minutes to.
+  local tries=0
+  until temporal schedule trigger --schedule-id directory-sync >/dev/null 2>&1; do
+    ((++tries < 30)) || { say "STOP  no directory-sync schedule after 5m: the Worker did not register one"; exit 1; }
+    sleep 10
+  done
+  say "the directory sync runs with credentials GitHub refuses"
+  await LembosDirectorySyncFailing fires 50
+  run helm upgrade lembos charts/lembos --namespace lembos --reuse-values --wait --timeout 10m \
+    --set platform.userManagement.mode=SelfManaged \
+    --set platform.integrations.signIn.GitHub.enabled=false \
+    --set platform.integrations.credentials.alert-test-directory.enabled=false
+  run temporal schedule delete --schedule-id directory-sync
+  await LembosDirectorySyncFailing clears 80
+}
+
+# A crash loop: the Portal given a memory limit it cannot start under. The old pod keeps serving, so this is
+# restarts and not an outage.
+pods-restarting() {
+  run k patch deploy/lembos-portal --type json \
+    -p '[{"op": "replace", "path": "/spec/template/spec/containers/0/resources/limits/memory", "value": "48Mi"}]'
+  say "the Portal's new pod is killed for memory as it starts"
+  await LembosPodsRestarting fires 30
+  run k rollout undo deploy/lembos-portal
+  await LembosPodsRestarting clears 20
+}
+
+# An outage: the Orchestrator's pod deleted with nowhere to schedule its replacement.
+service-unavailable() {
+  run kubectl cordon "$(kubectl get nodes -o name | head -1)"
+  run k delete pod -l app.kubernetes.io/component=orchestrator --wait=false
+  say "the Orchestrator's pod is gone, and its replacement cannot be scheduled"
+  await LembosServiceUnavailable fires 20
+  run kubectl uncordon "$(kubectl get nodes -o name | head -1)"
+  await LembosServiceUnavailable clears 15
+}
+
+scenarios=("$@")
+((${#scenarios[@]})) || scenarios=(directory-sync pods-restarting work-waiting service-unavailable triggers-owed)
+
+for scenario in "${scenarios[@]}"; do
+  declare -F "$scenario" >/dev/null || { echo "No scenario $scenario."; exit 2; }
+  say "── $scenario ──"
+  "$scenario"
+done
+
+if ((failures > 0)); then
+  echo "$failures alert test(s) failed."
+  exit 1
+fi

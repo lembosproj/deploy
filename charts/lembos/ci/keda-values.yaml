@@ -1,0 +1,33 @@
+# Rendered by CI: the Worker scaled by KEDA against the release's own Temporal, with the network policies on, so
+# Temporal's NetworkPolicy has to admit KEDA's operator. Everything else is default-values.yaml.
+global:
+  forwardedHeaders:
+    knownNetworks: ["10.244.0.0/16"]
+
+platform:
+  integrations:
+    credentials:
+      mail:
+        type: SmtpRelay
+        url: smtp://relay.example.org:587
+        username: lembos
+        uses:
+          mail: true
+          notifications: true
+
+secrets:
+  credentials:
+    mail:
+      secret: rendered-by-ci
+
+worker:
+  autoscaling: {enabled: true, scaler: keda}
+
+# Traefik, as on AKS, and AKS LocalDNS under Cilium.
+networkPolicy:
+  ingressController:
+    namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: traefik}}
+  dns:
+    nodeLocal:
+      enabled: true
+      mode: cilium

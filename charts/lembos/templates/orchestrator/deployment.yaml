@@ -1,0 +1,109 @@
+{{- $ctx := dict "root" . "component" "orchestrator" -}}
+{{- $values := .Values.orchestrator -}}
+{{- $secrets := include "lembos.secretName" . -}}
+{{- $transcripts := include "lembos.transcripts.mode" . -}}
+{{- $transcriptKeys := include "lembos.transcripts.keySecret" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+spec:
+  {{- if not (include "lembos.autoscaling" $ctx) }}
+  replicas: {{ include "lembos.replicas" $ctx }}
+  {{- end }}
+  {{- if and (eq $transcripts "simple") (ne .Values.transcripts.simple.persistence.accessMode "ReadWriteMany") }}
+  # The transcript volume can be mounted by one pod at a time, so the old pod lets it go before the new one
+  # starts — a rolling update would wait forever for a volume the old pod still holds.
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "lembos.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lembos.labels" $ctx | nindent 8 }}
+        {{- with (merge (deepCopy $values.podLabels) .Values.global.podLabels) }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- include "lembos.listeners.meshMetadata" (dict "root" . "kind" "podLabels") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/orchestrator/configmap.yaml") . | sha256sum }}
+        {{- with (merge (deepCopy $values.podAnnotations) .Values.global.podAnnotations) }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- include "lembos.listeners.meshMetadata" (dict "root" . "kind" "podAnnotations") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "lembos.componentName" $ctx }}
+      automountServiceAccountToken: false
+      {{- include "lembos.dotnetProcess" . | nindent 6 }}
+      {{- include "lembos.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      {{- include "lembos.scheduling" (dict "root" . "values" $values "component" "orchestrator") | nindent 6 }}
+      containers:
+        - name: orchestrator
+          image: {{ include "lembos.serviceImage" (dict "root" . "image" $values.image) }}
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.global.containerSecurityContext | nindent 12 }}
+          ports:
+            {{- include "lembos.listeners.containerPorts" (dict "root" . "public" true) | nindent 12 }}
+            - name: internal
+              containerPort: {{ $values.internalPort }}
+              protocol: TCP
+          env:
+            {{- include "lembos.listeners.env" (dict "root" . "public" true "extra" $values.internalPort) | nindent 12 }}
+            {{- include "lembos.hostEnv" $ctx | nindent 12 }}
+            {{- include "lembos.postgresEnv" . | nindent 12 }}
+            - name: ConnectionStrings__orchestrator-db
+              value: {{ include "lembos.postgresql.connectionString" (dict "root" . "database" .Values.postgresql.databases.orchestrator) | quote }}
+            # Not for cache and not for state: the subscription transport publishes a running provisioning's
+            # transcript over it, so a subscriber reaches the topic whichever replica produced it.
+            {{- include "lembos.redisEnv" . | nindent 12 }}
+            {{- include "lembos.temporalEnv" . | nindent 12 }}
+            {{- include "lembos.secretEnv" (dict "name" "Identity__ClientSecret" "secret" $secrets "key" "client-secret-orchestrator") | nindent 12 }}
+            {{- include "lembos.keyProtectionEnv" (dict "root" . "name" "orchestratorDataProtection") | nindent 12 }}
+            {{- range $name, $entry := include "lembos.credentials.declared" . | fromJson }}
+            {{- if include "lembos.credentials.holdsSecret" $entry }}
+            {{- include "lembos.secretEnv" (dict "name" (printf "Credentials__Installation__%s__Secret" $name) "secret" (include "lembos.credentialSecretName" (dict "root" $ "name" $name)) "key" (printf "credential-%s-secret" (lower $name))) | nindent 12 }}
+            {{- end }}
+            {{- end }}
+            {{- if and (eq $transcripts "external") $transcriptKeys }}
+            {{- include "lembos.secretEnv" (dict "name" "Transcripts__S3__AccessKeyId" "secret" $transcriptKeys "key" "transcripts-s3-access-key-id") | nindent 12 }}
+            {{- include "lembos.secretEnv" (dict "name" "Transcripts__S3__SecretAccessKey" "secret" $transcriptKeys "key" "transcripts-s3-secret-access-key") | nindent 12 }}
+            {{- end }}
+            {{- include "lembos.trustEnv" . | nindent 12 }}
+            {{- with $values.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- include "lembos.probes" $ctx | nindent 10 }}
+          resources:
+            {{- toYaml $values.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "lembos.settingsMount" . | nindent 12 }}
+            - name: tmp
+              mountPath: /tmp
+            {{- include "lembos.postgresql.caMount" . | nindent 12 }}
+            {{- if eq $transcripts "simple" }}
+            - name: transcripts
+              mountPath: /var/lib/lembos/transcripts
+            {{- end }}
+            {{- include "lembos.listeners.mount" . | nindent 12 }}
+            {{- include "lembos.trustMount" . | nindent 12 }}
+      volumes:
+        {{- include "lembos.settingsVolume" $ctx | nindent 8 }}
+        - name: tmp
+          emptyDir: {}
+        {{- include "lembos.postgresql.caVolume" . | nindent 8 }}
+        {{- if eq $transcripts "simple" }}
+        - name: transcripts
+          persistentVolumeClaim:
+            claimName: {{ include "lembos.componentName" $ctx }}-transcripts
+        {{- end }}
+        {{- include "lembos.listeners.volume" . | nindent 8 }}
+        {{- include "lembos.trustVolume" . | nindent 8 }}

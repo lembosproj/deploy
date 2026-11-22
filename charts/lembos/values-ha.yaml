@@ -1,0 +1,99 @@
+# Lembos with every component and dependency highly available, for a release named `lembos`.
+#
+#   Services    two replicas each, spread across nodes, with PodDisruptionBudgets; the Orchestrator and the
+#               Worker autoscale.
+#   PostgreSQL  three CloudNativePG instances with automated failover, every connection VerifyFull. Needs the
+#               CloudNativePG operator, 1.25 or later, installed first — see the chart README's Prerequisites.
+#   Redis       three Redis nodes under Sentinel, behind two HAProxy replicas that follow the primary and
+#               serve the services over TLS.
+#   Temporal    every server service at two replicas, its frontend requiring the platform's client
+#               certificate.
+#   Transcripts an S3-compatible bucket, which every Orchestrator replica writes to. Name it, and give its keys or
+#               the Orchestrator's ServiceAccount an identity that may use it.
+#
+#   helm repo add dandydeveloper https://dandydeveloper.github.io/charts
+#   helm repo add temporal https://go.temporal.io/helm-charts
+#   helm dependency build charts/lembos
+#   helm upgrade --install lembos charts/lembos -n lembos --create-namespace -f charts/lembos/values-ha.yaml \
+#     --set global.domain=<your domain> \
+#     --set platform.integrations.credentials.mail.type=SmtpRelay \
+#     --set platform.integrations.credentials.mail.url=smtp://<relay>:587 \
+#     --set platform.integrations.credentials.mail.username=<login> \
+#     --set platform.integrations.credentials.mail.uses.mail=true \
+#     --set platform.integrations.credentials.mail.uses.notifications=true \
+#     --set secrets.credentials.mail.secret=<password> \
+#     --set 'global.forwardedHeaders.knownNetworks={<the pod CIDR your ingress controller runs in>}' \
+#     --set transcripts.external.bucket=<bucket> --set transcripts.external.region=<region>
+#
+# Under another release name, change the names marked below; the chart fails naming those it can check.
+
+installMode: high-available
+
+# Helm renders a dependency from a boolean in its own values, so the two upstream charts are switched on
+# here as well as by installMode.
+redis-ha:
+  enabled: true
+
+temporal-ha:
+  enabled: true
+  server:
+    config:
+      persistence:
+        datastores:
+          default:
+            sql:
+              # Release-prefixed: the CloudNativePG Cluster's read-write Service, its owner role and that
+              # role's Secret.
+              connectAddr: lembos-postgresql-rw:5432
+              user: lembos
+              existingSecret: lembos-postgresql-app
+              secretKey: password
+              # This chart creates the databases as Database resources; the owner role cannot.
+              createDatabase: false
+              # Verified against the CA the operator issues the cluster's certificates from, as the services
+              # verify it — mounted below.
+              tls: &postgresTls
+                enabled: true
+                caFile: /etc/lembos/postgresql/ca.crt
+                enableHostVerification: true
+                serverName: lembos-postgresql-rw
+          visibility:
+            sql:
+              connectAddr: lembos-postgresql-rw:5432
+              user: lembos
+              existingSecret: lembos-postgresql-app
+              secretKey: password
+              createDatabase: false
+              tls: *postgresTls
+    # Release-prefixed: the CloudNativePG Cluster's CA Secret, for the server's connections and the schema job's.
+    additionalVolumes: &postgresCaVolume
+      - name: postgresql-ca
+        secret:
+          secretName: lembos-postgresql-ca
+          items:
+            - {key: ca.crt, path: ca.crt}
+    additionalVolumeMounts: &postgresCaMount
+      - name: postgresql-ca
+        mountPath: /etc/lembos/postgresql
+        readOnly: true
+  admintools:
+    additionalVolumes: *postgresCaVolume
+    additionalVolumeMounts: *postgresCaMount
+
+postgresql:
+  highAvailable:
+    storage:
+      size: 20Gi
+
+# Two Orchestrators write every transcript, so they are kept where both reach: the bucket named on the command line.
+transcripts:
+  mode: external
+
+portal:
+  ingress:
+    # A Blazor Server circuit lives in the replica that started it: more than one replica needs affinity.
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+      nginx.ingress.kubernetes.io/affinity: cookie
+      nginx.ingress.kubernetes.io/session-cookie-name: lembos-portal-affinity

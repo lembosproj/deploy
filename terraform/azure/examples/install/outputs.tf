@@ -1,0 +1,37 @@
+output "portal_url" {
+  description = "Where to sign in."
+  value       = "https://portal.${var.domain}"
+}
+
+output "admin_password" {
+  description = "How to read the bootstrap administrator's password, which the chart's setup job generated."
+  value       = "KUBECONFIG=${abspath(local_sensitive_file.kubeconfig.filename)} kubectl -n ${local.namespace} get secret ${local.release}-secrets -o jsonpath='{.data.identity-admin-password}' | base64 -d"
+}
+
+output "ingress_ip" {
+  description = "The address *.<domain> points at."
+  value       = module.lembos.ingress_ip
+}
+
+output "outbound_ip" {
+  description = "Where every call out of the cluster comes from, for allow-lists of targets and registries."
+  value       = module.lembos.outbound_ip
+}
+
+output "kubeconfig" {
+  description = "The cluster's kubeconfig, for kubectl and helm."
+  value       = abspath(local_sensitive_file.kubeconfig.filename)
+}
+
+output "resource_group_name" {
+  value = module.lembos.resource_group_name
+}
+
+output "cluster_name" {
+  value = module.lembos.cluster_name
+}
+
+output "worker_identity" {
+  description = "The Worker's identity, which AzureAmbient credentials name by its client_id."
+  value       = module.lembos.worker_identity
+}

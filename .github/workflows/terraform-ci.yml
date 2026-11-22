@@ -1,0 +1,64 @@
+name: Terraform
+
+# The modules under terraform/: formatted, valid, and their tests run against mocked providers, so no run needs a
+# cloud account. A real apply and destroy is a person's job, against a subscription they pay for; the module's
+# README says what was last applied.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "terraform/**"
+      - ".github/workflows/terraform-ci.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "terraform/**"
+      - ".github/workflows/terraform-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  azure:
+    name: Azure module and examples (${{ matrix.tool }} ${{ matrix.version }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      # The oldest Terraform the module admits, the newest, and OpenTofu: Lembos runs blueprints with either.
+      matrix:
+        include:
+          - {tool: terraform, version: 1.7.5}
+          - {tool: terraform, version: 1.17.2}
+          - {tool: tofu, version: 1.13.9}
+    defaults:
+      run:
+        working-directory: terraform/azure
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: matrix.tool == 'terraform'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ matrix.version }}
+          terraform_wrapper: false
+      - if: matrix.tool == 'tofu'
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ matrix.version }}
+          tofu_wrapper: false
+      - name: Format
+        run: ${{ matrix.tool }} fmt -check -recursive -diff
+      - name: Validate the module and its examples
+        run: |
+          ${{ matrix.tool }} init -backend=false -input=false
+          ${{ matrix.tool }} validate
+          ${{ matrix.tool }} -chdir=examples/small init -backend=false -input=false
+          ${{ matrix.tool }} -chdir=examples/small validate
+          ${{ matrix.tool }} -chdir=examples/install init -backend=false -input=false
+          ${{ matrix.tool }} -chdir=examples/install validate
+      - name: Test the module
+        run: ${{ matrix.tool }} test
+      - name: Test the install example
+        run: ${{ matrix.tool }} -chdir=examples/install test

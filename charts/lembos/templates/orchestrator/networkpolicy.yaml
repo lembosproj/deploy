@@ -1,0 +1,53 @@
+{{- if .Values.networkPolicy.create }}
+{{- $ctx := dict "root" . "component" "orchestrator" -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "lembos.componentName" $ctx }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lembos.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "lembos.selectorLabels" $ctx | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Browsers and API clients through the ingress controller; the Portal in-cluster, as its people.
+    - from:
+        {{- include "lembos.ingressControllerPeer" . | nindent 8 }}
+        {{- include "lembos.peer" (dict "root" . "component" "portal") | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ include "lembos.listeners.port" . }}}
+    # The internal listener: the Worker, and the Portal's watcher. Nothing else.
+    - from:
+        {{- include "lembos.peer" (dict "root" . "component" "portal") | nindent 8 }}
+        {{- include "lembos.peer" (dict "root" . "component" "worker") | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ .Values.orchestrator.internalPort }}}
+  egress:
+    {{- include "lembos.dnsEgress" . | nindent 4 }}
+    {{- include "lembos.otelEgress" . | nindent 4 }}
+    {{- include "lembos.postgresqlEgress" . | nindent 4 }}
+    {{- include "lembos.redisEgress" . | nindent 4 }}
+    {{- include "lembos.temporalEgress" . | nindent 4 }}
+    # Identity at its Service, for discovery and introspection.
+    - to:
+        {{- include "lembos.peer" (dict "root" . "component" "identity") | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ include "lembos.listeners.port" . }}}
+    # Identity at its public origin, and the cloud APIs execution-target sessions are brokered against.
+    {{- include "lembos.publicOriginEgress" . | nindent 4 }}
+    {{- with .Values.networkPolicy.cloudIdentityEgress }}
+    # The pod's own cloud identity, where the node serves it rather than HTTPS on 443.
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- /* The mail relay, which the Orchestrator connects to for its credential's check (ADR019). */}}
+    {{- include "lembos.smtpEgress" . | nindent 4 }}
+    {{- if eq (include "lembos.transcripts.mode" .) "external" }}
+    {{- with .Values.transcripts.external.egress }}
+    # The transcripts bucket, where it is not reached over HTTPS on 443.
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- end }}
+{{- end }}
