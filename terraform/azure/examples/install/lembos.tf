@@ -56,6 +56,14 @@ locals {
   }
 
   values_file = startswith(var.values_file, "/") ? var.values_file : "${path.module}/${var.values_file}"
+
+  # The provider compares only a release's chart version and values, so a template change in a local chart would plan
+  # nothing. A checksum of the chart's files, passed as a value the chart ignores, makes it plan an upgrade. The
+  # provider's experiments.manifest diff would do the same, but AKS adds namespace selectors to every admission
+  # webhook, so cert-manager's and KEDA's would never match.
+  local_chart_checksum = var.chart.path == null ? null : sha1(join("", [
+    for f in sort(fileset(var.chart.path, "**")) : filesha1("${var.chart.path}/${f}")
+  ]))
 }
 
 resource "helm_release" "lembos" {
@@ -70,11 +78,12 @@ resource "helm_release" "lembos" {
   # the name.
   upgrade_install = true
 
-  values = [
+  values = compact([
     module.lembos.chart_values,
     yamlencode(local.install_values),
     file(local.values_file),
-  ]
+    local.local_chart_checksum == null ? null : yamlencode({ localChartChecksum = local.local_chart_checksum }),
+  ])
 
   # Everything the module makes, the services' databases among them; the Secrets it names; the issuer its ingresses
   # name and the controller that serves them; the roles its Worker builds with; and the ScaledObject's CRD, which the

@@ -10,13 +10,8 @@ dist/
 *.tfstate.*
 *.tfplan
 
-# A maintainer's own apply of the Azure module, with its state, values and the Secrets it writes: real addresses,
-# real ids, and passwords in the state. Kept beside the examples it starts from, never committed.
-terraform/azure/examples/.local/
-
-# What a person running examples/install in place writes beside it: the cluster's kubeconfig, their chart values, and
-# their settings and secrets. Only the .example files are the example's.
-terraform/azure/examples/install/kubeconfig
+# What a person running examples/install in place writes beside it: their chart values, and their settings and
+# secrets. Only the .example files are the example's.
 terraform/azure/examples/install/values.yaml
 terraform/azure/examples/install/*.tfvars
 

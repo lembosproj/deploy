@@ -8,6 +8,19 @@ output "cluster_name" {
   value       = azurerm_kubernetes_cluster.this.name
 }
 
+# The state holds these whether or not they are output, since the cluster resource keeps them. Output, they reach the
+# Kubernetes and Helm providers without a read at plan time, which the cluster must exist for.
+output "cluster_credentials" {
+  description = "What the Kubernetes and Helm providers connect with: the API server and the cluster's client certificate, base64-encoded as AKS gives them."
+  value = {
+    host                   = azurerm_kubernetes_cluster.this.kube_config[0].host
+    client_certificate     = azurerm_kubernetes_cluster.this.kube_config[0].client_certificate
+    client_key             = azurerm_kubernetes_cluster.this.kube_config[0].client_key
+    cluster_ca_certificate = azurerm_kubernetes_cluster.this.kube_config[0].cluster_ca_certificate
+  }
+  sensitive = true
+}
+
 output "ingress_ip" {
   description = "The ingress controller's address: point the domain and its subdomains here (A records)."
   value       = azurerm_public_ip.ingress.ip_address

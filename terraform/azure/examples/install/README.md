@@ -12,7 +12,7 @@ fits a subscription with 4 vCPUs in the region, such as a trial. It costs about 
 | File              | What it makes                                                                                     |
 |-------------------|---------------------------------------------------------------------------------------------------|
 | `main.tf`         | The module: the network, AKS, PostgreSQL with the services' databases, Redis, storage, identities |
-| `kubeconfig.tf`   | Reads the cluster's credentials for the providers, and writes `./kubeconfig` for kubectl and helm |
+| `kubernetes.tf`   | The Kubernetes and Helm providers, connected with the credentials the module outputs              |
 | `access.tf`       | The roles in `worker_roles` for the Worker's identity, which `AzureAmbient` credentials run as    |
 | `secrets.tf`      | The `lembos` namespace, and Secrets for PostgreSQL, Redis and the mail relay                      |
 | `certificates.tf` | cert-manager, and a Let's Encrypt `ClusterIssuer` that answers through Traefik                    |
@@ -52,8 +52,8 @@ You need:
 
 ## Install
 
-Copy this folder out of the repository, or work in it. Its `kubeconfig`, `values.yaml` and `*.tfvars` files, and the
-state, are git-ignored. Then:
+Copy this folder out of the repository, or work in it. Its `values.yaml` and `*.tfvars` files, and the state, are
+git-ignored. Then:
 
 1. Fill in your settings:
 
@@ -78,27 +78,27 @@ state, are git-ignored. Then:
 
    On Linux, use `xclip -o` or `wl-paste` instead of `pbpaste`.
 
-3. Make the infrastructure first. The cluster's credentials are read when Terraform plans, so the cluster must exist
-   before the rest is planned. This takes about 10 minutes:
+3. Make everything: the infrastructure, then what runs in the cluster. This takes about 15 to 20 minutes, most of it
+   for the cluster and then for the platform's pods:
 
    ```shell
    export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
    terraform init
-   terraform apply -target=module.lembos
-   ```
-
-4. Make everything else. This takes about 5 to 10 minutes, most of it waiting for the platform's pods:
-
-   ```shell
    terraform apply
    ```
 
-5. Without Cloudflare, point `*.<domain>` at the `ingress_ip` output now. Traefik gets its certificates a few minutes
+   To seed the Azure sample, make the infrastructure first with `terraform apply -target=module.lembos`, then set
+   the sample's `clientId` (below), then run `terraform apply`.
+
+4. Without Cloudflare, point `*.<domain>` at the `ingress_ip` output now. Traefik gets its certificates a few minutes
    after the record resolves.
 
 ## Sign in
 
+The password is read with kubectl, so add the cluster to your kubeconfig first:
+
 ```shell
+eval "$(terraform output -raw get_credentials)"
 terraform output portal_url
 eval "$(terraform output -raw admin_password)"
 ```
@@ -106,7 +106,8 @@ eval "$(terraform output -raw admin_password)"
 Sign in with the `bootstrapAdmin.email` from `values.yaml` and that password. The first sign-in asks you to set up an
 authenticator app, because an installation outside Development requires one for administrators.
 
-For kubectl and helm, use `export KUBECONFIG="$(terraform output -raw kubeconfig)"`.
+`get_credentials` adds the cluster to your kubeconfig as a context named after it, which kubectl and helm use from then
+on. Terraform does not need it: its providers connect with the credentials the module outputs.
 
 ## The Azure sample
 
@@ -115,8 +116,8 @@ For kubectl and helm, use `export KUBECONFIG="$(terraform output -raw kubeconfig
 - `worker_roles` gives the Worker's identity Contributor and User Access Administrator on the subscription.
 - `sampleData.azure` names a region with room for the sandbox's two nodes, and a Kubernetes version that AKS offers
   there.
-- `clientId` is the Worker's client id: `terraform output worker_identity`. You can set it only after step 3, so turn
-  the sample on before step 4.
+- `clientId` is the Worker's client id: `terraform output worker_identity`. It exists only once the infrastructure
+  does, and the sample is seeded when the chart is first installed, so install in two applies (step 3).
 
 The platform publishes the sandbox as it seeds it, and builds it at once on two small nodes. Production is seeded as a
 draft that nothing is placed in: it needs 12 vCPUs, more than a trial subscription has in a region. What is built is
@@ -131,8 +132,10 @@ To remove everything:
 
 1. Tear down in Lembos what it built in Azure, such as the sample's environments. Terraform does not know about those
    resources, so `terraform destroy` leaves them.
-2. Run `terraform destroy`.
-3. Delete the state, `secrets.auto.tfvars` and `kubeconfig`. The state holds the database's and Redis's passwords and
+2. Run `terraform destroy`. If it stops before it finishes, for example because Azure answers that a server is
+   busy, run it again.
+3. Delete the state and `secrets.auto.tfvars`, and the cluster's context from your kubeconfig
+   (`kubectl config delete-context <cluster_name>`). The state holds the database's and Redis's passwords and
    the relay's key.
 
 ## Testing

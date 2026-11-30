@@ -2,21 +2,6 @@
 # example wires them into the cluster and the chart. The module has its own tests.
 
 mock_provider "azurerm" {
-  mock_data "azurerm_kubernetes_cluster" {
-    defaults = {
-      # Every attribute, since OpenTofu refuses a partial object.
-      kube_config = [{
-        host                   = "https://lembos-aks.example.azmk8s.io:443"
-        username               = "clusterUser_lembos_lembos-aks"
-        password               = "mocked"
-        client_certificate     = "Y2VydGlmaWNhdGU="
-        client_key             = "a2V5"
-        cluster_ca_certificate = "Y2E="
-      }]
-      kube_config_raw = "apiVersion: v1\nkind: Config\n"
-    }
-  }
-
   mock_data "azurerm_subscription" {
     defaults = {
       id = "/subscriptions/00000000-0000-0000-0000-000000000000"
@@ -26,7 +11,6 @@ mock_provider "azurerm" {
 
 mock_provider "kubernetes" {}
 mock_provider "helm" {}
-mock_provider "local" {}
 
 mock_provider "cloudflare" {
   mock_data "cloudflare_zone" {
@@ -41,6 +25,12 @@ override_module {
   outputs = {
     resource_group_name = "lembos"
     cluster_name        = "lembos-aks"
+    cluster_credentials = {
+      host                   = "https://lembos-aks.example.azmk8s.io:443"
+      client_certificate     = "Y2VydGlmaWNhdGU="
+      client_key             = "a2V5"
+      cluster_ca_certificate = "Y2E="
+    }
     ingress_ip          = "192.0.2.10"
     outbound_ip         = "192.0.2.11"
     postgresql_password = "postgres-password-value"
@@ -68,6 +58,13 @@ variables {
   }
   mail_password = "relay-key"
   values_file   = "values.example.yaml"
+
+  # Set here, so the tests do not take the settings of whoever installs from this folder (its terraform.tfvars).
+  cloudflare           = null
+  cloudflare_api_token = null
+  acme_email           = null
+  chart                = {}
+  worker_roles         = []
 }
 
 # Why: Helm lets a later values file win. Out of order, the example's settings would overwrite what the person chose,
@@ -179,5 +176,30 @@ run "a_local_chart_replaces_the_published_one" {
   assert {
     condition     = helm_release.lembos.repository == null && helm_release.lembos.chart == "../../../../charts/lembos"
     error_message = "A path installs that chart, from no repository."
+  }
+
+  assert {
+    condition     = can(yamldecode(helm_release.lembos.values[3]).localChartChecksum)
+    error_message = "A local chart's files are passed as a checksum, so a template change plans an upgrade."
+  }
+}
+
+run "the_published_chart_carries_no_checksum" {
+  assert {
+    condition     = length(helm_release.lembos.values) == 3
+    error_message = "Only a local chart is passed a checksum of its files."
+  }
+}
+
+# With no kubeconfig file, kubectl reaches the cluster through the context az aks get-credentials adds, named after it.
+run "the_password_is_read_through_the_context_get_credentials_adds" {
+  assert {
+    condition     = output.get_credentials == "az aks get-credentials --resource-group lembos --name lembos-aks"
+    error_message = "get_credentials names the module's resource group and cluster."
+  }
+
+  assert {
+    condition     = startswith(output.admin_password, "kubectl --context lembos-aks ")
+    error_message = "admin_password reads through the cluster's context."
   }
 }

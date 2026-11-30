@@ -53,6 +53,15 @@ mock_provider "azurerm" {
     defaults = {
       id              = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/lembos/providers/Microsoft.ContainerService/managedClusters/lembos-aks"
       oidc_issuer_url = "https://swedencentral.oic.prod-aks.azure.com/00000000-0000-0000-0000-000000000003/00000000-0000-0000-0000-000000000004/"
+      # Every attribute, since OpenTofu refuses a partial object.
+      kube_config = [{
+        host                   = "https://lembos-aks.example.azmk8s.io:443"
+        username               = "clusterUser_lembos_lembos-aks"
+        password               = "mocked"
+        client_certificate     = "Y2VydGlmaWNhdGU="
+        client_key             = "a2V5"
+        cluster_ca_certificate = "Y2E="
+      }]
     }
   }
 
@@ -304,5 +313,18 @@ run "the_services_databases_are_made_under_the_names_the_chart_is_given" {
   assert {
     condition     = yamldecode(output.chart_values).postgresql.databases.identity == "idp_identity"
     error_message = "The chart is given the same names."
+  }
+}
+
+# The install example connects its Kubernetes and Helm providers with this output, so it must be the cluster's own.
+run "the_cluster_credentials_are_the_clusters_own" {
+  assert {
+    condition     = output.cluster_credentials.host == "https://lembos-aks.example.azmk8s.io:443"
+    error_message = "The providers connect to the cluster's API server."
+  }
+
+  assert {
+    condition     = output.cluster_credentials.cluster_ca_certificate == "Y2E="
+    error_message = "The CA certificate is passed on as AKS gives it, base64-encoded."
   }
 }

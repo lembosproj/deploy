@@ -2,7 +2,7 @@
 # in the cluster, then the chart. README.md is the walkthrough. The files, by what they make:
 #
 #   main.tf          the module, in the small shape by default (one node, Burstable PostgreSQL, the smallest Redis)
-#   kubeconfig.tf    the cluster's credentials for the providers below, and ./kubeconfig for kubectl and helm
+#   kubernetes.tf    the Kubernetes and Helm providers, connected with the module's cluster_credentials
 #   access.tf        the roles the Worker's identity holds, for AzureAmbient targets
 #   secrets.tf       the release's namespace and the Secrets it reads: PostgreSQL, Redis, the mail relay
 #   certificates.tf  cert-manager and a Let's Encrypt ClusterIssuer
@@ -25,10 +25,6 @@ terraform {
     helm = {
       source  = "hashicorp/helm"
       version = ">= 3.0"
-    }
-    local = {
-      source  = "hashicorp/local"
-      version = ">= 2.5"
     }
     cloudflare = {
       source  = "cloudflare/cloudflare"

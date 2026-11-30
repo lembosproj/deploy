@@ -4,8 +4,8 @@ output "portal_url" {
 }
 
 output "admin_password" {
-  description = "How to read the bootstrap administrator's password, which the chart's setup job generated."
-  value       = "KUBECONFIG=${abspath(local_sensitive_file.kubeconfig.filename)} kubectl -n ${local.namespace} get secret ${local.release}-secrets -o jsonpath='{.data.identity-admin-password}' | base64 -d"
+  description = "How to read the bootstrap administrator's password, which the chart's setup job generated. Run get_credentials first."
+  value       = "kubectl --context ${module.lembos.cluster_name} -n ${local.namespace} get secret ${local.release}-secrets -o jsonpath='{.data.identity-admin-password}' | base64 -d"
 }
 
 output "ingress_ip" {
@@ -18,9 +18,9 @@ output "outbound_ip" {
   value       = module.lembos.outbound_ip
 }
 
-output "kubeconfig" {
-  description = "The cluster's kubeconfig, for kubectl and helm."
-  value       = abspath(local_sensitive_file.kubeconfig.filename)
+output "get_credentials" {
+  description = "The az command that adds the cluster to your kubeconfig, as a context named after it, for kubectl and helm."
+  value       = "az aks get-credentials --resource-group ${module.lembos.resource_group_name} --name ${module.lembos.cluster_name}"
 }
 
 output "resource_group_name" {
