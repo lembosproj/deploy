@@ -131,7 +131,9 @@ only a rule to the host entity reaches it.
 
 `terraform test` (or `tofu test`) plans and applies the module against mocked providers, so it needs no Azure
 account. The [Terraform workflow](../../.github/workflows/terraform-ci.yml) runs the tests with the oldest and
-newest Terraform the module admits, and with OpenTofu.
+newest Terraform the module admits, and with OpenTofu. The install example's tests skip the oldest, Terraform 1.7.5:
+its test command still plans the module that the tests replace with `override_module`, so they cannot run there. The
+example is still validated on 1.7.5.
 
 [`examples/small`](./examples/small/main.tf) is the shape for a real apply on a subscription with little quota: one
 node, Burstable PostgreSQL and the smallest Redis. To test the zone-redundant standby and the Redis replica as well,
