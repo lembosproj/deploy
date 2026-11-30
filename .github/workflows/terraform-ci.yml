@@ -60,5 +60,8 @@ jobs:
           ${{ matrix.tool }} -chdir=examples/install validate
       - name: Test the module
         run: ${{ matrix.tool }} test
+      # Terraform 1.7's test command still plans a module that override_module replaces, with every value in it
+      # unknown, so the module's for_each fails there. The example still validates on 1.7.5 above.
       - name: Test the install example
+        if: matrix.version != '1.7.5'
         run: ${{ matrix.tool }} -chdir=examples/install test

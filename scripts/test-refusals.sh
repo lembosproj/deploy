@@ -15,6 +15,7 @@ ha=(-f "$chart/values-ha.yaml" --set-string "$relay.type=SmtpRelay"
   --set-string "$relay.url=smtp://relay.example.org:587" --set-string "$relay.username=lembos"
   --set "$relay.uses.mail=true" --set-string secrets.credentials.mail.secret=rendered-by-ci
   --set 'global.forwardedHeaders.knownNetworks={10.244.0.0/16}'
+  --set-json 'networkPolicy.ingressController.namespaceSelector={"matchLabels":{"kubernetes.io/metadata.name":"ingress-nginx"}}'
   --set-string transcripts.external.bucket=lembos-transcripts --set-string transcripts.external.region=eu-west-1)
 defaults=(-f "$chart/ci/default-values.yaml")
 failures=0
