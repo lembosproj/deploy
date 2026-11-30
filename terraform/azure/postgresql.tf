@@ -37,16 +37,11 @@ resource "azurerm_postgresql_flexible_server" "this" {
   }
 }
 
-# Temporal's schema uses btree_gin, which Azure allows only once it is on this list.
-# One database per service (ADR002), under the names chart_values gives the chart.
-resource "azurerm_postgresql_flexible_server_database" "service" {
-  for_each  = var.postgresql.databases
-  name      = each.value
-  server_id = azurerm_postgresql_flexible_server.this.id
-  charset   = "UTF8"
-  collation = "en_US.utf8"
-}
+# Azure runs one operation at a time on a flexible server and answers ServerIsBusy to the next one. So everything
+# that changes the server waits for the change before it: the settings, then the databases, then the private
+# endpoint. A destroy goes the other way round; deleting a setting resets it, which can restart the server.
 
+# Temporal's schema uses btree_gin, which Azure allows only once it is on this list.
 resource "azurerm_postgresql_flexible_server_configuration" "extensions" {
   name      = "azure.extensions"
   server_id = azurerm_postgresql_flexible_server.this.id
@@ -57,6 +52,19 @@ resource "azurerm_postgresql_flexible_server_configuration" "max_connections" {
   name      = "max_connections"
   server_id = azurerm_postgresql_flexible_server.this.id
   value     = tostring(var.postgresql.max_connections)
+
+  depends_on = [azurerm_postgresql_flexible_server_configuration.extensions]
+}
+
+# One database per service (ADR002), under the names chart_values gives the chart.
+resource "azurerm_postgresql_flexible_server_database" "service" {
+  for_each  = var.postgresql.databases
+  name      = each.value
+  server_id = azurerm_postgresql_flexible_server.this.id
+  charset   = "UTF8"
+  collation = "en_US.utf8"
+
+  depends_on = [azurerm_postgresql_flexible_server_configuration.max_connections]
 }
 
 resource "azurerm_private_endpoint" "postgresql" {
@@ -77,4 +85,6 @@ resource "azurerm_private_endpoint" "postgresql" {
     name                 = "postgresql"
     private_dns_zone_ids = [azurerm_private_dns_zone.this["postgresql"].id]
   }
+
+  depends_on = [azurerm_postgresql_flexible_server_database.service]
 }
