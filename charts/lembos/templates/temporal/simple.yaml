@@ -11,6 +11,8 @@ setup steps and the probes present the server certificate, which carries client 
 {{- $values := .Values.temporal.simple -}}
 {{- $postgres := include "lembos.postgresql.mode" . -}}
 {{- $sslMode := include "lembos.postgresql.sslMode" . -}}
+{{- /* Temporal either requires TLS or goes plain; it has no mode that tries TLS first, as Allow and Prefer do. */ -}}
+{{- $postgresTls := has $sslMode (list "Require" "VerifyCA" "VerifyFull") -}}
 {{- $postgresCa := include "lembos.postgresql.ca" . | fromJson -}}
 {{- $serverName := include "lembos.temporal.serverName" . -}}
 apiVersion: v1
@@ -193,7 +195,7 @@ spec:
             - name: SKIP_DB_CREATE
               value: "true"
             {{- end }}
-            {{- if $sslMode }}
+            {{- if $postgresTls }}
             # TLS to PostgreSQL, set twice: SQL_* for the server, POSTGRES_TLS_* for the image's schema setup,
             # which reads its own. Verified against the CA where there is one, as the services do.
             - name: SQL_TLS_ENABLED
