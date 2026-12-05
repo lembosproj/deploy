@@ -17,11 +17,11 @@
 
   <ItemGroup>
     <!-- The app host's build targets; its dashboard and DCP come from the Aspire CLI bundle. -->
-    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.0" />
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" />
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.K3s" Version="17.0.0" />
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.MailPit" Version="17.0.0" />
-    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.0.0" />
-    <PackageReference Include="Aspire.Hosting.Redis" Version="17.0.0" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.Redis" Version="17.0.1" />
   </ItemGroup>
 
 </Project>
