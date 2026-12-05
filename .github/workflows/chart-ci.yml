@@ -12,6 +12,8 @@ on:
       - "scripts/**"
       - "global.json"
       - "nuget.config"
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
       - ".github/workflows/chart.yml"
       - ".github/workflows/release.yml"
       - "release.config.mjs"

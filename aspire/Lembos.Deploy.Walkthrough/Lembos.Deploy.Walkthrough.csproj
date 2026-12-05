@@ -5,20 +5,11 @@
   runs: onboarding, an execution target, the blueprints, an environment, two resources and a component, released
   and checked in the cluster. Every screen it shows is captured in light and in dark. README.md says how to run it.
   -->
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <NuGetAudit>true</NuGetAudit>
-    <NuGetAuditMode>all</NuGetAuditMode>
-    <NuGetAuditLevel>moderate</NuGetAuditLevel>
-  </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Playwright" Version="1.65.1" />
+    <PackageReference Include="Microsoft.Playwright" />
     <!-- The quickstart's secrets and what the walkthrough stood up are read from its cluster, not from a CLI. -->
-    <PackageReference Include="KubernetesClient" Version="21.0.8" />
+    <PackageReference Include="KubernetesClient" />
   </ItemGroup>
 
 </Project>
