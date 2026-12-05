@@ -11,6 +11,12 @@ var chartDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..
 // *.dev.localhost, so every published host is under it and the browser trusts what answers.
 const string domain = "dev.localhost";
 
+// Traefik answers on these rather than 443 and 80, so the quickstart leaves those to whatever else a laptop runs.
+// values.aspire.yaml names the HTTPS one as the public port, and traefik-ports.yaml gives Traefik both.
+const int IngressHttps = 9433;
+const int IngressHttp = 9080;
+var published = $"{domain}:{IngressHttps}";
+
 // ── Dependencies, outside the cluster ──
 //
 // Persistent, like the cluster: the data outlives the app host. Passwords are persisted in user secrets, because
@@ -47,6 +53,31 @@ var mailpit = builder.AddMailPit("mailpit")
     .WithImageTag("v1.22.3")
     .WithLifetime(ContainerLifetime.Persistent);
 
+// ── The cloud, emulated ──
+//
+// An AWS account for the walkthrough to build in: Floci, an emulator whose EKS clusters are real k3s containers it
+// starts through the Docker socket. Pods reach it as floci-aws.dev.localhost, a name the developer certificate
+// carries; Floci is told the name too, or it reads its first label as an S3 bucket.
+const string flociHost = "floci-aws." + domain;
+
+var floci = builder.AddFlociAws("floci-aws", 4566)
+    .WithImageTag("2.6.0")
+    .WithLifetime(ContainerLifetime.Persistent)
+    .WithHttpsDeveloperCertificate()
+    .WithDockerSocket()
+    // What the walkthrough builds outlives a restart, as the platform's record of it does: Floci keeps its state on
+    // a volume, and brings its clusters back on their ports. What a teardown deletes takes its volumes with it.
+    .WithVolume("lembos-deploy-floci", "/app/data")
+    .WithEnvironment("FLOCI_STORAGE_MODE", "persistent")
+    .WithEnvironment("FLOCI_STORAGE_PERSISTENT_PATH", "/app/data")
+    .WithEnvironment("FLOCI_STORAGE_PRUNE_VOLUMES_ON_DELETE", "true")
+    .WithEnvironment("FLOCI_DNS_EXTRA_SUFFIXES", flociHost)
+    // An EKS cluster's API is published on a port of the Docker host. Docker's default bridge gateway is that host as
+    // seen from any container, the cluster's pods included, and Floci writes the address into the cluster's
+    // certificate, so the platform reaches every cluster it builds and verifies it.
+    .WithEnvironment("FLOCI_SERVICES_EKS_ENDPOINT_HOST", "172.17.0.1")
+    .WithQuickstartRole();
+
 // ── The cluster ──
 
 var cluster = builder.AddK3sCluster("k3s", apiServerPort: 16443)
@@ -56,22 +87,27 @@ var cluster = builder.AddK3sCluster("k3s", apiServerPort: 16443)
     // and the metrics server is what the Worker's autoscaler reads; the integration starts without both.
     .WithEnabledComponent("servicelb")
     .WithEnabledComponent("metrics-server")
-    // Traefik answers on 80 and 443 inside the node, published as they are rather than proxied onto other
-    // ports: the issuer every service validates is identity.dev.localhost, so the browser has to use exactly
+    // Traefik answers on its two ports inside the node, published as they are rather than proxied onto other
+    // ports: the issuer every service validates is identity.dev.localhost:9433, so the browser has to use exactly
     // that origin.
-    .WithEndpoint(port: 80, targetPort: 80, name: "ingress-http", scheme: "tcp", isProxied: false)
-    .WithEndpoint(port: 443, targetPort: 443, name: "ingress-https", scheme: "tcp", isProxied: false)
+    .WithEndpoint(port: IngressHttp, targetPort: IngressHttp, name: "ingress-http", scheme: "tcp", isProxied: false)
+    .WithEndpoint(port: IngressHttps, targetPort: IngressHttps, name: "ingress-https", scheme: "tcp", isProxied: false)
+    // Traefik's ports, which k3s reads from its manifests folder.
+    .WithBindMount(Path.Combine(builder.AppHostDirectory, "traefik-ports.yaml"),
+        "/var/lib/rancher/k3s/server/manifests/traefik-ports.yaml", isReadOnly: true)
     // Inside the cluster *.dev.localhost would resolve to each pod's own loopback, but the services reach
     // Identity at its public origin — the token issuer — so the names go to Traefik instead.
+    // Anchored, so a name the pods' search list lengthens (floci-aws.dev.localhost.default.svc.cluster.local) is not
+    // sent to Traefik, and the plain name reaches a host alias of its own.
     .WithCoreDnsCustomization("lembos.override",
-        @"rewrite name regex (.*\.)?dev\.localhost\.? traefik.kube-system.svc.cluster.local. answer auto")
+        @"rewrite name regex ^(.*\.)?dev\.localhost\.$ traefik.kube-system.svc.cluster.local. answer auto")
     // Traefik serves the developer certificate, and the release's namespace gets it as the TLS Secret
     // aspire-developer-certificate, which values.aspire.yaml has the services trust.
     .WithIngressDeveloperCertificate()
-    .WithUrl($"https://portal.{domain}", "Portal")
-    .WithUrl($"https://identity.{domain}", "Identity")
-    .WithUrl($"https://orchestrator.{domain}/graphql", "GraphQL")
-    .WithUrl($"https://temporal.{domain}", "Temporal UI");
+    .WithUrl($"https://portal.{published}", "Portal")
+    .WithUrl($"https://identity.{published}", "Identity")
+    .WithUrl($"https://orchestrator.{published}/graphql", "GraphQL")
+    .WithUrl($"https://temporal.{published}", "Temporal UI");
 
 // ── Observability, outside the cluster ──
 //
@@ -167,6 +203,7 @@ cluster
     .WithHostAlias(postgres)
     .WithHostAlias(redis)
     .WithHostAlias(mailpit)
+    .WithHostAlias(floci, flociHost)
     .WithHostAlias(otelCollector);
 
 // ── The release ──

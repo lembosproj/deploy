@@ -1,0 +1,15 @@
+# k3s's own Traefik, on ports a laptop rarely has taken: 9433 for HTTPS and 9080 for HTTP rather than 443 and 80.
+# The Service answers on them inside the cluster too, which the services need: they call Identity at its public
+# origin, port included (global.publicPort in values.aspire.yaml). k3s applies this from its manifests folder.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    ports:
+      web:
+        exposedPort: 9080
+      websecure:
+        exposedPort: 9433

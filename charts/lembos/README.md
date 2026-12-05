@@ -651,9 +651,10 @@ OpenTelemetry pipeline. Its values are [`values.aspire.yaml`](../../aspire/Lembo
 ### What you need
 
 Docker with about 4 CPUs and 8 GiB of memory to spare, the .NET 10 SDK, the [Aspire CLI](https://aspire.dev)
-with a trusted developer certificate (`aspire certs trust`), and ports 80, 443, 3000 and 16443 free. Traefik is
-published on 80 and 443 because `identity.dev.localhost` with no port is the issuer every service validates;
-Grafana is on 3000, and the cluster's API server on 16443. `kubectl` is optional, for looking inside; [Sign in](#sign-in)
+with a trusted developer certificate (`aspire certs trust`), and ports 9433, 9080, 4566, 3000 and 16443 free. Traefik
+answers on 9433 for HTTPS and 9080 for HTTP, inside the cluster as well as outside, because
+`identity.dev.localhost:9433` is the issuer every service validates (`global.publicPort`); 80 and 443 stay free for
+whatever else the machine runs. The AWS emulator is on 4566, Grafana on 3000, and the cluster's API server on 16443. `kubectl` is optional, for looking inside; [Sign in](#sign-in)
 shows how to point it at the cluster.
 
 ### Start
@@ -670,6 +671,7 @@ aspire start          # from the repository root; the dashboard link is printed
 | `postgres`                               | The services' and Temporal's PostgreSQL, with the `identity` and `orchestrator` databases                                                        |
 | `redis`                                  | The Redis of Identity, the Orchestrator and the Portal                                                                                           |
 | `mailpit`                                | Where invitations, confirmations and password resets land                                                                                        |
+| `floci-aws`                              | An AWS account to build environments in: Floci, whose EKS clusters are k3s containers. Its state is kept on a volume                             |
 | `otel-collector`                         | Receives the services' telemetry, reads the cluster's metrics, scrapes Temporal's                                                                |
 | `prometheus`, `loki`, `tempo`, `grafana` | Metrics, logs and traces, and Grafana over them on `http://localhost:3000`                                                                       |
 | `lembos`                                 | `helm upgrade --install` of this chart, then exits — every start applies the current chart and values                                            |
@@ -684,14 +686,14 @@ with the cluster and writes the addresses into the `coredns-custom` ConfigMap.
 
 ### Sign in
 
-| What        | Where                                        |
-|-------------|----------------------------------------------|
-| Portal      | `https://portal.dev.localhost`               |
-| Identity    | `https://identity.dev.localhost`             |
-| GraphQL     | `https://orchestrator.dev.localhost/graphql` |
-| Temporal UI | `https://temporal.dev.localhost`             |
-| Grafana     | `http://localhost:3000`                      |
-| MailPit     | the `mailpit` resource in the dashboard      |
+| What        | Where                                             |
+|-------------|---------------------------------------------------|
+| Portal      | `https://portal.dev.localhost:9433`               |
+| Identity    | `https://identity.dev.localhost:9433`             |
+| GraphQL     | `https://orchestrator.dev.localhost:9433/graphql` |
+| Temporal UI | `https://temporal.dev.localhost:9433`             |
+| Grafana     | `http://localhost:3000`                           |
+| MailPit     | the `mailpit` resource in the dashboard           |
 
 Sign in as `admin@lembos.local`, with the password the setup job generated. The quickstart's values turn off
 the rule that an administrator needs an authenticator app as well; a production install keeps it, and its first
@@ -749,11 +751,11 @@ docker volume ls | grep -E 'lembos.deploy|lembos-deploy'   # the volumes left be
 
 ### When something is wrong
 
-| Symptom                                    | Look at                                                                       |
-|--------------------------------------------|-------------------------------------------------------------------------------|
-| `lembos` fails after ten minutes           | `k get pods`, then the logs of whichever is not ready                         |
-| A service cannot reach PostgreSQL or Redis | The `k3s-dns` logs: each `<name> -> <address>` it wrote                       |
-| The install fails before anything starts   | `k logs job/lembos-setup` — the setup job's own report                        |
-| Nothing answers on `*.dev.localhost`       | Something else holds 80 or 443, so the `k3s` container could not publish them |
-| The browser warns about the certificate    | The developer certificate is not trusted yet: `aspire certs trust`            |
-| A dashboard panel says "No data"           | Nothing has happened yet — no 5xx, no failed trace — or the first minutes     |
+| Symptom                                    | Look at                                                                          |
+|--------------------------------------------|----------------------------------------------------------------------------------|
+| `lembos` fails after ten minutes           | `k get pods`, then the logs of whichever is not ready                            |
+| A service cannot reach PostgreSQL or Redis | The `k3s-dns` logs: each `<name> -> <address>` it wrote                          |
+| The install fails before anything starts   | `k logs job/lembos-setup` — the setup job's own report                           |
+| Nothing answers on `*.dev.localhost:9433`  | Something else holds 9433 or 9080, so the `k3s` container could not publish them |
+| The browser warns about the certificate    | The developer certificate is not trusted yet: `aspire certs trust`               |
+| A dashboard panel says "No data"           | Nothing has happened yet — no 5xx, no failed trace — or the first minutes        |

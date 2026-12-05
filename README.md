@@ -17,7 +17,7 @@ aspire start
 ```
 
 You need Docker with about 4 CPUs and 8 GiB to spare, the .NET 10 SDK and the [Aspire CLI](https://aspire.dev)
-with a trusted developer certificate. The Portal is then at `https://portal.dev.localhost` and Grafana at
+with a trusted developer certificate. The Portal is then at `https://portal.dev.localhost:9433` and Grafana at
 `http://localhost:3000`. The [chart README](./charts/lembos/README.md#running-locally-with-aspire) walks
 through it: signing in, the dashboards, and what to look at when something is wrong.
 

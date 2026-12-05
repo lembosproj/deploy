@@ -27,7 +27,7 @@ if [[ "${1:-}" == "--fresh" ]]; then
   # Up when the chart's services are: the Portal answers by sending a browser to Identity.
   echo "Waiting for the platform to answer…"
   for _ in $(seq 1 120); do
-    code="$(curl -sk -o /dev/null -w '%{http_code}' https://portal.dev.localhost/ || true)"
+    code="$(curl -sk -o /dev/null -w '%{http_code}' https://portal.dev.localhost:9433/ || true)"
     [[ "$code" == "302" ]] && break
     sleep 5
   done

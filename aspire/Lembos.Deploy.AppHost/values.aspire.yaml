@@ -32,8 +32,10 @@ global:
   # Identity.
   environment: Development
   # The developer certificate carries *.dev.localhost, and the machine trusts it; *.localhost resolves to the
-  # loopback address, where the app host publishes Traefik on 80 and 443.
+  # loopback address, where the app host publishes Traefik on 9433 and 9080.
   domain: dev.localhost
+  # Traefik's HTTPS port in the app host, which every origin carries: browsers use it, and so do the services.
+  publicPort: 9433
   # Traefik's pods are on k3s's default cluster CIDR.
   forwardedHeaders:
     knownNetworks: ["10.42.0.0/16"]
