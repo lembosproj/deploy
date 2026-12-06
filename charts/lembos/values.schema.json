@@ -485,6 +485,36 @@
                 "null"
               ]
             },
+            "ingressDomain": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ingressPort": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "aws": {
+              "type": "object",
+              "properties": {
+                "accountId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "roleArn": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "azure": {
               "type": "object",
               "properties": {

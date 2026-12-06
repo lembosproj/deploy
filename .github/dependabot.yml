@@ -51,13 +51,16 @@ updates:
           - minor
           - patch
 
-  # The Azure module's providers and its examples'. The Chart workflow does not watch terraform/, so these wait for a
+  # The modules' providers and their examples'. The Chart workflow does not watch terraform/, so these wait for a
   # person, after the Terraform workflow has tested them.
   - package-ecosystem: terraform
     directories:
       - "/terraform/azure"
       - "/terraform/azure/examples/install"
       - "/terraform/azure/examples/small"
+      - "/terraform/aws"
+      - "/terraform/aws/examples/install"
+      - "/terraform/aws/examples/small"
     schedule:
       interval: weekly
     commit-message:
@@ -68,10 +71,24 @@ updates:
           - minor
           - patch
 
-  # The SDK global.json pins, which builds the app host and the walkthrough.
+  # The Terraform the app host's lembos-install applies the AWS example with.
+  - package-ecosystem: docker
+    directory: "/aspire/Lembos.Deploy.AppHost/lembos-install"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+
+  # The SDK global.json pins, which builds the app host and the walkthrough. Within its major only: the projects target
+  # .NET 10, the long-term release, and a new major is a new runtime to move to on purpose, not a weekly update. A
+  # security fix for 10 comes as a 10.0 patch, which this still offers.
   - package-ecosystem: dotnet-sdk
     directory: "/"
     schedule:
       interval: weekly
     commit-message:
       prefix: chore
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major

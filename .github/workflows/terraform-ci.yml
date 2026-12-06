@@ -21,47 +21,49 @@ permissions:
   contents: read
 
 jobs:
-  azure:
-    name: Azure module and examples (${{ matrix.tool }} ${{ matrix.version }})
+  module:
+    name: ${{ matrix.module }} module and examples (${{ matrix.toolchain.tool }} ${{ matrix.toolchain.version }})
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      # The oldest Terraform the module admits, the newest, and OpenTofu: Lembos runs blueprints with either.
+      # Each cloud's module, with the oldest Terraform the modules admit, the newest, and OpenTofu: Lembos runs
+      # blueprints with either.
       matrix:
-        include:
+        module: [azure, aws]
+        toolchain:
           - {tool: terraform, version: 1.7.5}
           - {tool: terraform, version: 1.17.2}
           - {tool: tofu, version: 1.13.9}
     defaults:
       run:
-        working-directory: terraform/azure
+        working-directory: terraform/${{ matrix.module }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: matrix.tool == 'terraform'
+      - if: matrix.toolchain.tool == 'terraform'
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
-          terraform_version: ${{ matrix.version }}
+          terraform_version: ${{ matrix.toolchain.version }}
           terraform_wrapper: false
-      - if: matrix.tool == 'tofu'
+      - if: matrix.toolchain.tool == 'tofu'
         uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
-          tofu_version: ${{ matrix.version }}
+          tofu_version: ${{ matrix.toolchain.version }}
           tofu_wrapper: false
       - name: Format
-        run: ${{ matrix.tool }} fmt -check -recursive -diff
+        run: ${{ matrix.toolchain.tool }} fmt -check -recursive -diff
       - name: Validate the module and its examples
         run: |
-          ${{ matrix.tool }} init -backend=false -input=false
-          ${{ matrix.tool }} validate
-          ${{ matrix.tool }} -chdir=examples/small init -backend=false -input=false
-          ${{ matrix.tool }} -chdir=examples/small validate
-          ${{ matrix.tool }} -chdir=examples/install init -backend=false -input=false
-          ${{ matrix.tool }} -chdir=examples/install validate
+          ${{ matrix.toolchain.tool }} init -backend=false -input=false
+          ${{ matrix.toolchain.tool }} validate
+          ${{ matrix.toolchain.tool }} -chdir=examples/small init -backend=false -input=false
+          ${{ matrix.toolchain.tool }} -chdir=examples/small validate
+          ${{ matrix.toolchain.tool }} -chdir=examples/install init -backend=false -input=false
+          ${{ matrix.toolchain.tool }} -chdir=examples/install validate
       - name: Test the module
-        run: ${{ matrix.tool }} test
+        run: ${{ matrix.toolchain.tool }} test
       # Terraform 1.7's test command still plans a module that override_module replaces, with every value in it
       # unknown, so the module's for_each fails there. The example still validates on 1.7.5 above.
       - name: Test the install example
-        if: matrix.version != '1.7.5'
-        run: ${{ matrix.tool }} -chdir=examples/install test
+        if: matrix.toolchain.version != '1.7.5'
+        run: ${{ matrix.toolchain.tool }} -chdir=examples/install test

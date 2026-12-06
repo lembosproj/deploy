@@ -11,6 +11,8 @@ resource "helm_release" "traefik" {
   namespace        = "traefik"
   create_namespace = true
   wait             = true
+  # An apply cut short may have installed it without recording it; the next apply takes it over.
+  upgrade_install = true
 
   values = [
     module.lembos.traefik_values,
@@ -30,6 +32,8 @@ resource "helm_release" "keda" {
   namespace        = "keda"
   create_namespace = true
   wait             = true
+  # An apply cut short may have installed it without recording it; the next apply takes it over.
+  upgrade_install = true
 
   depends_on = [module.lembos]
 }

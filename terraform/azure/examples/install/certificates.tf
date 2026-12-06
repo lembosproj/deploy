@@ -13,6 +13,8 @@ resource "helm_release" "cert_manager" {
   namespace        = "cert-manager"
   create_namespace = true
   wait             = true
+  # An apply cut short may have installed it without recording it; the next apply takes it over.
+  upgrade_install = true
 
   set = [{
     name  = "crds.enabled"

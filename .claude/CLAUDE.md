@@ -12,14 +12,16 @@ helm repo add temporal https://go.temporal.io/helm-charts
 helm dependency build charts/lembos                                   # what Chart.lock pins; needed to render
 helm lint charts/lembos -f charts/lembos/ci/default-values.yaml
 dotnet build Lembos.Deploy.slnx                                       # the getting-started app host
-aspire start / aspire stop                                            # k3s + this chart; Docker must be up
+aspire start / aspire stop                                            # Floci + terraform/aws + this chart; Docker must be up
+scripts/lab-reset.sh                                                  # the lab from nothing on the next start
 ```
 
-The app host installs **this directory's** chart with `aspire/Lembos.Deploy.AppHost/values.aspire.yaml`, at
-`appVersion`, under `*.dev.localhost` with the AppHost's developer certificate, and runs Grafana on
-`http://localhost:3000` (dashboards in `charts/lembos/dashboards`, shipped by the chart too). Its kubeconfig is
-`aspire/Lembos.Deploy.AppHost/.k3s/k3s/local/kubeconfig.yaml`; `source scripts/k3s-env.sh` exports it and adds
-`k` (kubectl in `lembos`) and `lembos-admin-password`.
+The app host's `lembos-install` applies `terraform/aws/examples/install` to Floci, an AWS emulator, with **this
+directory's** chart, `aspire/Lembos.Deploy.AppHost/lembos-install/terraform.tfvars` and `values.aspire.yaml`, at
+`appVersion`, under `*.dev.localhost:4433` with the AppHost's developer certificate. Floci answers AWS's own names
+from its own CA; nothing in the module, the example or the chart is set for it, and the lab keeps it that way: a gap
+is closed in the app host or upstream in Floci. `source scripts/lab-env.sh` points kubectl at the lab's cluster and
+adds `k` (kubectl in `lembos`); the administrator's password is the `admin-password` parameter in the dashboard.
 
 `.github/workflows/chart.yml` also renders every values file through `kubeconform -strict`; copy its loop to
 reproduce a failure.

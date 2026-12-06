@@ -1,72 +1,51 @@
-# Lembos on the app host's k3s, shaped like the platform's own `aspire start`: one pod per component, Temporal in
-# the release, and PostgreSQL, Redis and MailPit beside the cluster as Aspire resources. Traefik — k3s's own
-# ingress controller — is in front, serving the developer certificate, and k3s's built-in NetworkPolicy
-# controller enforces the policies. The services export their telemetry to the app host's collector.
+# The lab's own chart values: terraform/aws/examples/install's values.yaml, as a person keeps theirs beside the example
+# (lembos-install/run.sh copies it there). The module and the example set the rest: PostgreSQL, Redis, the
+# transcripts' bucket, the IRSA roles, the domain and its port, the certificate, the mail relay, KEDA.
 
-installMode: simple
+global:
+  # A development install, as `aspire start` in the platform is: its mail relay is MailPit, plain and with no login,
+  # which the chart refuses anywhere else.
+  environment: Development
+  forwardedHeaders:
+    # Floci's EKS runs pods on k3s's own network rather than in the VPC, so Traefik's address is there.
+    knownNetworks: ["10.42.0.0/16"]
 
 platform:
   userManagement:
     secondFactor:
-      # Off, stated rather than left to the Development environment below: the quickstart signs the seeded
-      # administrator in with the generated password alone, and so does the walkthrough that drives the Portal.
+      # Off, stated rather than left to the Development environment: the walkthrough signs the seeded administrator in
+      # with the generated password alone.
       requiredForAdministrators: false
   integrations:
     credentials:
-      # The app host's MailPit as the relay the platform's mail leaves through, as the platform's own `aspire start`
-      # declares it: beside the cluster, it offers neither STARTTLS nor a login. Offering notifications too, so email
-      # is offered as it would be.
-      mailpit:
-        type: SmtpRelay
-        description: The mail catcher beside the cluster.
-        url: smtp://mailpit:1025
+      # The example's relay, which is MailPit here: it offers no STARTTLS.
+      mail:
         security: None
-        uses:
-          mail: true
-          notifications: true
-
-global:
-  # A development install, as `aspire start` in the platform is: PostgreSQL, Redis and MailPit sit beside the
-  # cluster on this machine, plain and with no relay login, which the chart refuses anywhere else. Everything in
-  # the cluster is as a production install has it — the services' TLS, Temporal's mutual TLS, the UI behind
-  # Identity.
-  environment: Development
-  # The developer certificate carries *.dev.localhost, and the machine trusts it; *.localhost resolves to the
-  # loopback address, where the app host publishes Traefik on 9433 and 9080.
-  domain: dev.localhost
-  # Traefik's HTTPS port in the app host, which every origin carries: browsers use it, and so do the services.
-  publicPort: 9433
-  # Traefik's pods are on k3s's default cluster CIDR.
-  forwardedHeaders:
-    knownNetworks: ["10.42.0.0/16"]
-  # The services call Identity through Traefik, which serves the developer certificate; it is self-signed,
-  # so they trust it as it is. The k3s integration writes the Secret (WithIngressDeveloperCertificate).
-  trustedCertificates:
-    secretName: aspire-developer-certificate
-    keys: [tls.crt]
-  # The app host's collector, a host alias. The services name their own pod, Deployment and node.
-  otel:
-    endpoint: http://otel-collector:4317
-    protocol: grpc
-
-ingress:
-  className: traefik
-  tls:
+  # TRIAL (the Northwind sample on Floci): seeded on the first start, built in the account as the Worker's role.
+  sampleData:
     enabled: true
-    secretName: aspire-developer-certificate
+    cloud: aws
+    # Its services at http://<component>-<slot>.<environment>.northwind.dev.localhost:4480, the app host's port for Floci's 80.
+    ingressDomain: dev.localhost
+    ingressPort: 4480
+    # Floci's account, reached as a real one: at AWS's own names, as the role the app host makes there.
+    aws:
+      accountId: "000000000000"
+      roleArn: arn:aws:iam::000000000000:role/lembos-quickstart
 
+# Floci's IRSA webhook points every pod's AWS SDK at its own address on 4566, past the names it answers on 443, so the
+# services' calls to STS and S3 leave on that port too.
 networkPolicy:
-  create: true
-  # Traefik runs in kube-system on k3s.
-  ingressController:
-    namespaceSelector:
-      matchLabels:
-        kubernetes.io/metadata.name: kube-system
-    podSelector:
-      matchLabels:
-        app.kubernetes.io/name: traefik
+  externalHttps:
+    ports: [443, 4566]
 
-# Small requests: a laptop shares its CPU and memory with everything else the app host runs.
+# temporal.dev.localhost: the chart's own UI, signing people in through Identity as Administrators.
+temporal:
+  ui:
+    ingress:
+      enabled: true
+
+# Small requests: a laptop shares its CPU and memory with Floci and everything it runs.
 identity:
   resources:
     requests: {cpu: 50m, memory: 192Mi}
@@ -83,54 +62,10 @@ portal:
     limits: {memory: 768Mi}
 
 worker:
-  # One tool step at a time per pod, and from one to three pods scaled on CPU by k3s's metrics server:
-  # `kubectl -n lembos get hpa -w` while a release runs.
+  # One tool step at a time per pod; KEDA scales the Worker from one to three as the example sets it.
   maxConcurrentSteps: 1
-  autoscaling:
-    enabled: true
-    scaler: hpa
-    minReplicas: 1
-    maxReplicas: 3
   persistence:
     size: 5Gi
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {memory: 1536Mi}
-
-# Every host below is a host alias the app host gives the cluster's DNS: the Aspire container of that name, on
-# its container port.
-postgresql:
-  mode: external
-  external:
-    host: postgres
-    port: 5432
-    username: postgres
-    # The password is the app host's postgres-password parameter, set with --set.
-    sslMode: Disable
-
-redis:
-  mode: external
-  external:
-    host: redis
-    port: 6379
-    # The password is the app host's redis-password parameter, set with --set.
-    tls: false
-
-# Temporal in the release, against the PostgreSQL beside the cluster: it creates its own two databases there.
-temporal:
-  mode: simple
-  simple:
-    # Scraped by the app host's collector at k3s:8000 — the service load balancer publishes the Service on the
-    # node, which is on the collector's network. The scrape arrives through the node, so from anywhere.
-    metrics:
-      enabled: true
-      service:
-        type: LoadBalancer
-      from:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-  # temporal.dev.localhost: the chart's own UI, signing people in through Identity as Administrators.
-  ui:
-    ingress:
-      enabled: true
-

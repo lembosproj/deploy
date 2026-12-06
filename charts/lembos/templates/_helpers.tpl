@@ -1118,19 +1118,23 @@ condition): its scalers read the queues' backlog there, from a namespace of its 
 {{/*
 Egress to Identity's public origin, where the services fetch discovery documents and tokens: it is the issuer they
 validate, so it cannot be the Service instead. Depending on the CNI, that traffic is seen addressed to the ingress
-controller's pods or to its load balancer, so both are allowed.
+controller's pods or to its load balancer, so both are allowed. A load balancer whose status names no address, as an
+AWS Network Load Balancer's does, is always reached as itself, on the public port.
 */}}
 {{- define "lembos.publicOriginEgress" -}}
 - to:
     {{- include "lembos.ingressControllerPeer" . | nindent 4 }}
 {{- with .Values.networkPolicy.externalHttps }}
+{{- $ports := list }}
+{{- range .ports }}{{ $ports = append $ports (toString .) }}{{ end }}
+{{- with $.Values.global.publicPort }}{{ if not (has (toString .) $ports) }}{{ $ports = append $ports (toString .) }}{{ end }}{{ end }}
 - to:
     {{- range .cidrs }}
     - ipBlock:
         cidr: {{ . }}
     {{- end }}
   ports:
-    {{- range .ports }}
+    {{- range $ports }}
     - {protocol: TCP, port: {{ . }}}
     {{- end }}
 {{- end }}

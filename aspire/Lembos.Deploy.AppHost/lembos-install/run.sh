@@ -1,0 +1,113 @@
+#!/bin/sh
+# Lembos installed in the lab's AWS account as a person installs it in theirs, following
+# terraform/aws/examples/install's README: an AWS profile, a copy of the example with its settings, the state in S3,
+# then terraform apply. Every start applies again; with nothing changed, it plans no changes.
+#
+# Only the way this machine reaches the account is the lab's own: Floci answers AWS's own names, and its CA is
+# trusted, as a company's CA is on its machines. Nothing in the module, the example or the chart knows it is Floci.
+set -eu
+
+# ── The machine ──
+
+# Floci's CA, fetched over the Docker network, where Floci also answers on plain HTTP. Then Floci as the resolver: it
+# answers *.amazonaws.com with its own address, and passes every other name on.
+wget -q -O /usr/local/share/ca-certificates/floci.crt http://floci-aws:4566/_floci/ca.pem
+update-ca-certificates 2>/dev/null
+floci="$(getent hosts floci-aws | awk '{ print $1 }')"
+printf 'nameserver %s\n' "$floci" > /etc/resolv.conf
+# The AWS CLI reads its own bundle, not the machine's, unless told.
+export AWS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+
+# ── The AWS profile ──
+
+# The account's administrator key, and the role the install runs as: EKS refuses a cluster token signed with a key
+# whose secret is public, as Floci's is (QuickstartAwsRole.cs). The app host makes the role once Floci is ready.
+mkdir -p ~/.aws
+cat > ~/.aws/credentials <<EOF
+[deployer]
+aws_access_key_id = floci
+aws_secret_access_key = floci
+EOF
+cat > ~/.aws/config <<EOF
+[profile lab]
+role_arn = $LAB_ROLE_ARN
+source_profile = deployer
+region = $AWS_REGION
+EOF
+export AWS_PROFILE=lab
+
+tries=0
+until aws sts get-caller-identity --query Arn --output text; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 30 ] || { echo "The role $LAB_ROLE_ARN cannot be assumed." >&2; exit 1; }
+  sleep 2
+done
+
+# ── The example and its settings ──
+
+# A fresh copy of this checkout on every start, its layout kept, so the example finds the module and the chart where
+# its paths say. What a person may have left beside the example in place is not copied.
+work=/lab/work
+rm -rf "$work"
+mkdir -p "$work"
+rsync -a --exclude .terraform --exclude .terraform.lock.hcl --exclude '*.tfstate*' --exclude '*.tfvars' \
+  --exclude '*.tfvars.json' --exclude '*_override.tf' --exclude /terraform/aws/examples/install/values.yaml \
+  /deploy/terraform /deploy/charts "$work"/
+cd "$work/terraform/aws/examples/install"
+
+cp /settings/terraform.tfvars terraform.tfvars
+umask 077
+
+# The administrator's password, the app host's admin-password parameter, in the values as a person would put it there.
+cp /values/values.aspire.yaml values.yaml
+printf '\nsecrets:\n  identityAdminPassword: %s\n' "$(jq -n --arg password "$LAB_ADMIN_PASSWORD" '$password')" >> values.yaml
+
+# Traefik serves the developer certificate. The services trust it, for Identity's origin, and Floci's CA, for AWS's
+# endpoints.
+jq -n --rawfile crt "$CERTIFICATE_PATH" --rawfile key "$CERTIFICATE_KEY_PATH" \
+  --rawfile floci /usr/local/share/ca-certificates/floci.crt '
+  ($crt | rtrimstr("\n")) as $crt |
+  {
+    certificate: { certificate: ($crt + "\n"), private_key: $key },
+    trusted_ca: ($crt + "\n" + $floci)
+  }' > lab.auto.tfvars.json
+umask 022
+
+# The state in S3, as an install in an account keeps it, so the copy above can be thrown away on the next start.
+state_bucket=lembos-lab-terraform-state
+aws s3api head-bucket --bucket "$state_bucket" 2>/dev/null ||
+  aws s3api create-bucket --bucket "$state_bucket" \
+    --create-bucket-configuration "LocationConstraint=$AWS_REGION" >/dev/null
+# Only this container applies the lab's state, one start at a time, so a lock it finds was left by a start that
+# `aspire stop` ended: released, as a person would release it with terraform force-unlock.
+aws s3api delete-object --bucket "$state_bucket" --key lembos/terraform.tfstate.tflock >/dev/null
+cat > backend.tf <<EOF
+terraform {
+  backend "s3" {
+    bucket       = "$state_bucket"
+    key          = "lembos/terraform.tfstate"
+    region       = "$AWS_REGION"
+    use_lockfile = true
+  }
+}
+EOF
+
+# ── Apply ──
+
+# The providers and their lock outlive the copy, so a start downloads nothing new.
+export TF_PLUGIN_CACHE_DIR=/lab/plugins
+mkdir -p "$TF_PLUGIN_CACHE_DIR"
+[ -f /lab/.terraform.lock.hcl ] && cp /lab/.terraform.lock.hcl .
+
+terraform init -input=false
+cp .terraform.lock.hcl /lab/.terraform.lock.hcl
+# `aspire stop` ends the container with SIGTERM, which sh does not pass on. Terraform gets it as an interrupt instead,
+# so it stops between steps, records what it made and releases its lock.
+terraform apply -input=false -auto-approve &
+apply=$!
+trap 'kill -INT "$apply" 2>/dev/null' TERM INT
+until wait "$apply"; do
+  kill -0 "$apply" 2>/dev/null || exit 1
+done
+trap - TERM INT
+echo "Lembos is at $(terraform output -raw portal_url)"

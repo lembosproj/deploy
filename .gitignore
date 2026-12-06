@@ -9,21 +9,27 @@ dist/
 *.tfstate
 *.tfstate.*
 *.tfplan
+# Local changes to a configuration, such as an emulator's provider settings, which apply only where they are written.
+override.tf
+*_override.tf
 
 # What a person running examples/install in place writes beside it: their chart values, and their settings and
 # secrets. Only the .example files are the example's.
 terraform/azure/examples/install/values.yaml
 terraform/azure/examples/install/*.tfvars
+terraform/aws/examples/install/values.yaml
+terraform/aws/examples/install/*.tfvars
 
 .DS_Store
 .idea/
 .vscode/
 node_modules/
 
-# .NET build output, and the app host's kubeconfigs for the local cluster (credentials).
+# .NET build output, and the kubeconfigs for the local clusters (credentials): scripts/lab-env.sh writes .lab/.
 bin/
 obj/
 .k3s/
+.lab/
 
 # The walkthrough's screens (aspire/Lembos.Deploy.Walkthrough), copied to lembos.dev from here.
 artifacts/

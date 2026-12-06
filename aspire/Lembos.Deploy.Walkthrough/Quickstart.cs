@@ -14,8 +14,8 @@ namespace Lembos.Deploy.Walkthrough;
 /// </remarks>
 internal sealed class Quickstart
 {
-    public const string Portal = "https://portal.dev.localhost:9433";
-    public const string Identity = "identity.dev.localhost:9433";
+    public const string Portal = "https://portal.dev.localhost:4433";
+    public const string Identity = "identity.dev.localhost:4433";
     public const string AdminEmail = "admin@lembos.local";
 
     private Quickstart(string appHost, Kubernetes cluster, string adminPassword, string mailPit)

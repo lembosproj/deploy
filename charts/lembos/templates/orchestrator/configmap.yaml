@@ -32,6 +32,10 @@ notification links lead into too.
 {{- $sample := .Values.platform.sampleData -}}
 {{- $sampleData := dict "Enabled" $sample.enabled "Cloud" $sample.cloud -}}
 {{- with $sample.emailDomain }}{{- $_ := set $sampleData "EmailDomain" . -}}{{- end }}
+{{- with $sample.ingressDomain }}{{- $_ := set $sampleData "IngressDomain" . -}}{{- end }}
+{{- with $sample.ingressPort }}{{- $_ := set $sampleData "IngressPort" (int .) -}}{{- end }}
+{{- with $sample.aws.accountId }}{{- $_ := set $sampleData "AwsAccountId" . -}}{{- end }}
+{{- with $sample.aws.roleArn }}{{- $_ := set $sampleData "AwsRoleArn" . -}}{{- end }}
 {{- with $sample.azure.subscriptionId }}{{- $_ := set $sampleData "AzureSubscriptionId" . -}}{{- end }}
 {{- with $sample.azure.location }}{{- $_ := set $sampleData "AzureLocation" . -}}{{- end }}
 {{- with $sample.azure.kubernetesVersion }}{{- $_ := set $sampleData "AzureKubernetesVersion" . -}}{{- end }}

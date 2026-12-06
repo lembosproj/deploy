@@ -4,17 +4,14 @@
     <OutputType>Exe</OutputType>
     <UserSecretsId>lembos-deploy-apphost</UserSecretsId>
     <IsAspireHost>true</IsAspireHost>
-    <!-- ASPIRECERTIFICATES001: WithoutHttpsCertificate, which keeps Redis on plain TCP, is still marked for evaluation. -->
+    <!-- ASPIRECERTIFICATES001: the developer certificate's callback, which hands lembos-install its files, is still marked for evaluation. -->
     <NoWarn>$(NoWarn);ASPIRECERTIFICATES001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- The app host's build targets; its dashboard and DCP come from the Aspire CLI bundle. -->
     <PackageReference Include="Aspire.Hosting.AppHost" />
-    <PackageReference Include="CommunityToolkit.Aspire.Hosting.K3s" />
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.MailPit" />
-    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
-    <PackageReference Include="Aspire.Hosting.Redis" />
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.Floci" />
     <PackageReference Include="AWSSDK.IdentityManagement" />
   </ItemGroup>

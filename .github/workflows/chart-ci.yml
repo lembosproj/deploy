@@ -55,8 +55,9 @@ jobs:
             echo "::group::$values"
             relay=()
             [[ "$values" == *values-ha.yaml ]] && relay=(--set-string platform.integrations.credentials.mail.type=SmtpRelay --set-string platform.integrations.credentials.mail.url=smtp://relay.example.org:587 --set-string platform.integrations.credentials.mail.username=lembos --set platform.integrations.credentials.mail.uses.mail=true --set-string secrets.credentials.mail.secret=rendered-by-ci --set 'global.forwardedHeaders.knownNetworks={10.244.0.0/16}' --set-json 'networkPolicy.ingressController.namespaceSelector={"matchLabels":{"kubernetes.io/metadata.name":"ingress-nginx"}}' --set-string transcripts.external.bucket=lembos-transcripts --set-string transcripts.external.region=eu-west-1)
-            # The app host sets the PostgreSQL and Redis passwords from parameters.
-            [[ "$values" == *values.aspire.yaml ]] && relay=(--set-string postgresql.external.password=rendered-by-ci --set-string redis.external.password=rendered-by-ci)
+            # The app host's values are the third set the AWS install example applies, so they are given what the
+            # example sets before them and the chart requires: the relay and its Secret, the port, and Traefik.
+            [[ "$values" == *values.aspire.yaml ]] && relay=(--set-string platform.integrations.credentials.mail.type=SmtpRelay --set-string platform.integrations.credentials.mail.url=smtp://mailpit:1025 --set platform.integrations.credentials.mail.uses.mail=true --set-string secrets.credentials.mail.existingSecret=lembos-mail --set global.publicPort=4433 --set-json 'networkPolicy.ingressController.namespaceSelector={"matchLabels":{"kubernetes.io/metadata.name":"traefik"}}')
             helm template lembos charts/lembos --namespace lembos -f "$values" "${relay[@]}" \
               --api-versions postgresql.cnpg.io/v1/Cluster --api-versions postgresql.cnpg.io/v1/Database \
               --api-versions gateway.networking.k8s.io/v1/HTTPRoute --api-versions gateway.networking.k8s.io/v1/BackendTLSPolicy \

@@ -13,7 +13,7 @@
 # one — an invitation will do. Run from the repository root, with `aspire start` up.
 set -uo pipefail
 
-source scripts/k3s-env.sh
+source scripts/lab-env.sh
 k() { kubectl --namespace lembos "$@"; }
 
 prometheus="$(docker ps --format '{{.Names}}' | grep -E '^prometheus-' | head -1)"

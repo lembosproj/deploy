@@ -1,0 +1,5 @@
+apiVersion: v2
+name: letsencrypt
+description: A Let's Encrypt ClusterIssuer answering HTTP-01 through an ingress class, installed after cert-manager's CRDs.
+type: application
+version: 0.1.0

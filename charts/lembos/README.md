@@ -639,23 +639,27 @@ which is why the description says to look at the pollers first.
 
 CI checks the rendered rules with `promtool check rules`, and runs each against series shaped like the pipeline's
 ([`ci/alerts/rules.test.yaml`](./ci/alerts/rules.test.yaml)): the case it fires for and the cases it must stay
-quiet for. [Provoking the alerts](#provoking-the-alerts) does each in a real install.
+quiet for. [`scripts/test-alerts.sh`](../../scripts/test-alerts.sh) provokes each in a running install, against a
+Prometheus that evaluates the chart's rules.
 
 ## Running locally with Aspire
 
-[`aspire/Lembos.Deploy.AppHost`](../../aspire/Lembos.Deploy.AppHost) runs the whole platform on one machine: a k3s
-cluster in Docker with this chart installed from this directory and Temporal in the release, PostgreSQL, Redis and
-MailPit beside it as Aspire resources, so the chart's `external` modes are exercised too, and Grafana over an
-OpenTelemetry pipeline. Its values are [`values.aspire.yaml`](../../aspire/Lembos.Deploy.AppHost/values.aspire.yaml).
+[`aspire/Lembos.Deploy.AppHost`](../../aspire/Lembos.Deploy.AppHost) runs the whole platform on one machine, installed
+the way an AWS install is. [Floci](https://github.com/floci-io/floci) plays an AWS account in Docker, and
+`lembos-install` applies [the AWS install example](../../terraform/aws/examples/install) to it with this directory's
+chart. The account gets a VPC, an EKS cluster in Auto Mode, RDS PostgreSQL, ElastiCache, S3, the services' IAM roles
+and a Route 53 private zone. The cluster gets Traefik behind a Network Load Balancer, KEDA and the chart. The lab's
+settings are [`lembos-install/terraform.tfvars`](../../aspire/Lembos.Deploy.AppHost/lembos-install/terraform.tfvars),
+and its chart values are [`values.aspire.yaml`](../../aspire/Lembos.Deploy.AppHost/values.aspire.yaml).
 
 ### What you need
 
-Docker with about 4 CPUs and 8 GiB of memory to spare, the .NET 10 SDK, the [Aspire CLI](https://aspire.dev)
-with a trusted developer certificate (`aspire certs trust`), and ports 9433, 9080, 4566, 3000 and 16443 free. Traefik
-answers on 9433 for HTTPS and 9080 for HTTP, inside the cluster as well as outside, because
-`identity.dev.localhost:9433` is the issuer every service validates (`global.publicPort`); 80 and 443 stay free for
-whatever else the machine runs. The AWS emulator is on 4566, Grafana on 3000, and the cluster's API server on 16443. `kubectl` is optional, for looking inside; [Sign in](#sign-in)
-shows how to point it at the cluster.
+Docker with about 4 CPUs and 8 GiB of memory to spare, the .NET 10 SDK, the [Aspire CLI](https://aspire.dev) with a
+trusted developer certificate (`aspire certs trust`), and ports 4433, 4566 and 4500 free. Traefik answers on 4433, through
+the load balancer, inside the cluster as well as outside, because `identity.dev.localhost:4433` is the issuer every
+service validates (`global.publicPort`); 443 is Floci's, where it answers AWS's own names. The emulator is on 4566,
+and its console on 4500.
+`kubectl` is optional, for looking inside; [Sign in](#sign-in) shows how to point it at the cluster.
 
 ### Start
 
@@ -663,99 +667,67 @@ shows how to point it at the cluster.
 aspire start          # from the repository root; the dashboard link is printed
 ```
 
-| Resource                                 | What it does                                                                                                                                     |
-|------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
-| `k3s`                                    | The cluster. Persistent, with its data and node identity in volumes, so it survives `aspire stop`                                                |
-| `k3s-dns`                                | Makes `postgres`, `redis`, `mailpit` and `otel-collector` resolvable from pods, adds the `*.dev.localhost` rewrite, restarts CoreDNS, then exits |
-| `k3s-certificate`                        | Makes the developer certificate Traefik's default, and stores it in each release's namespace                                                     |
-| `postgres`                               | The services' and Temporal's PostgreSQL, with the `identity` and `orchestrator` databases                                                        |
-| `redis`                                  | The Redis of Identity, the Orchestrator and the Portal                                                                                           |
-| `mailpit`                                | Where invitations, confirmations and password resets land                                                                                        |
-| `floci-aws`                              | An AWS account to build environments in: Floci, whose EKS clusters are k3s containers. Its state is kept on a volume                             |
-| `otel-collector`                         | Receives the services' telemetry, reads the cluster's metrics, scrapes Temporal's                                                                |
-| `prometheus`, `loki`, `tempo`, `grafana` | Metrics, logs and traces, and Grafana over them on `http://localhost:3000`                                                                       |
-| `lembos`                                 | `helm upgrade --install` of this chart, then exits — every start applies the current chart and values                                            |
-| `prometheus-rules`                       | Renders this chart's alerts into Prometheus's rule files and has it reload them, then exits                                                      |
+| Resource         | What it does                                                                                                                                                                                          |
+|------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `floci-aws`      | The AWS account. It answers AWS's own names (`*.amazonaws.com`) from its own CA, and every name under `dev.localhost` with its own address, where its load balancers listen. Its state is on a volume |
+| `floci-aws-ui`   | Floci's console: the account's clusters, databases, buckets and records                                                                                                                               |
+| `mailpit`        | Where invitations, confirmations and password resets land                                                                                                                                             |
+| `admin-password` | The administrator's password, a parameter kept in the app host's user secrets                                                                                                                         |
+| `lembos-install` | Applies the install example to the account, then exits: every start applies the current module, example, chart and values. Its state is in the account's S3                                           |
 
-The first start takes several minutes, most of it pulling images. `lembos` finishes once every pod is
-ready.
+The first start takes about ten minutes, most of it pulling images. A later start plans no changes and finishes in
+about a minute.
 
-**Why `k3s-dns` exists.** Pods resolve names through k3s's CoreDNS, which cannot ask Docker's DNS, so they
-cannot find the Aspire containers by name. The k3s integration looks each one up on the network it shares
-with the cluster and writes the addresses into the `coredns-custom` ConfigMap.
+**How the install reaches the account.** `lembos-install` asks Floci's DNS and trusts Floci's CA, as a machine in a
+company trusts the company's own CA, so it reaches AWS's names as it would on AWS. The clusters Floci starts ask its DNS
+too, and the services trust its CA through `global.trustedCertificates`. Nothing in the module, the example or the
+chart is set for the emulator.
 
 ### Sign in
 
-| What        | Where                                             |
-|-------------|---------------------------------------------------|
-| Portal      | `https://portal.dev.localhost:9433`               |
-| Identity    | `https://identity.dev.localhost:9433`             |
-| GraphQL     | `https://orchestrator.dev.localhost:9433/graphql` |
-| Temporal UI | `https://temporal.dev.localhost:9433`             |
-| Grafana     | `http://localhost:3000`                           |
-| MailPit     | the `mailpit` resource in the dashboard           |
+| What          | Where                                             |
+|---------------|---------------------------------------------------|
+| Portal        | `https://portal.dev.localhost:4433`               |
+| Identity      | `https://identity.dev.localhost:4433`             |
+| GraphQL       | `https://orchestrator.dev.localhost:4433/graphql` |
+| Temporal UI   | `https://temporal.dev.localhost:4433`             |
+| Floci console | `http://localhost:4500`                           |
+| MailPit       | the `mailpit` resource in the dashboard           |
 
-Sign in as `admin@lembos.local`, with the password the setup job generated. The quickstart's values turn off
-the rule that an administrator needs an authenticator app as well; a production install keeps it, and its first
-sign-in goes to setting one up:
+Sign in as `admin@lembos.local`, with the `admin-password` parameter: reveal it in the dashboard. The lab's values turn
+off the rule that an administrator needs an authenticator app as well; a production install keeps it, and its first
+sign-in goes to setting one up.
 
-```shell
-source scripts/k3s-env.sh     # KUBECONFIG for the app host's cluster, and `k` for kubectl in lembos
-lembos-admin-password         # the identity-admin-password key of lembos-secrets, decoded
-```
-
-### Observing it
-
-The services export traces, metrics and logs over OTLP straight to `otel-collector`, which also reads the cluster's
-and the kubelet's metrics through the API server, scrapes Temporal's, and sends each signal to Tempo, Loki or
-Prometheus. Grafana reads all three, linked to each other: an exemplar or a log line opens its trace, and a trace opens
-its logs. The dashboards are the chart's own ([Grafana dashboards](#grafana-dashboards)), mounted from `dashboards/`;
-edit one in Grafana and export the JSON back there to keep the change. Metrics arrive every 60 seconds, so a fresh start
-takes a couple of minutes to fill in.
-
-The chart's alerts ([Alerts](#alerts)) are evaluated too, by a Prometheus without the Operator: `prometheus-rules` gives
-it the PrometheusRule's spec as a rule file. Its Alerts page and Grafana's show them; no Alertmanager runs.
-
-The Worker scales between one and three pods on CPU. Watch it on the platform dashboard, or:
+To look inside the cluster:
 
 ```shell
-k get hpa,pods -l app.kubernetes.io/component=worker -w
-```
-
-### Provoking the alerts
-
-[`scripts/test-alerts.sh`](../../scripts/test-alerts.sh) provokes each alert in the quickstart and watches
-Prometheus until it fires, then repairs what it broke and watches until it clears, at the chart's defaults. It breaks
-the quickstart on purpose, for example by scaling the Worker or Temporal to zero or cordoning the node, so run it where
-nobody else is using the quickstart:
-
-```shell
-scripts/test-alerts.sh                                  # every alert, one after another: about three hours
-scripts/test-alerts.sh directory-sync pods-restarting   # the ones named
+source scripts/lab-env.sh     # KUBECONFIG for the lab's cluster, and `k` for kubectl in lembos
+k get pods
 ```
 
 ### Another platform release, or a changed value
 
-`aspire stop`, then change `appVersion` in `Chart.yaml`, a template, or a value in either file, and
-`aspire start` again: the `lembos` resource upgrades the release from this directory, and the setup job keeps
-every secret it made.
+`aspire stop`, then change `appVersion` in `Chart.yaml`, a template, a value in `values.aspire.yaml` or a setting in
+`terraform.tfvars`, and `aspire start` again: `lembos-install` applies the change, and the setup job keeps every secret
+it made.
 
 ### Tear down
 
 ```shell
-aspire stop                                    # the cluster, the dependencies and the stores keep running
-docker rm -f $(docker ps -aq --filter name=k3s- --filter name=postgres- --filter name=redis- --filter name=mailpit- \
-  --filter name=otel-collector- --filter name=prometheus- --filter name=loki- --filter name=tempo- --filter name=grafana-)
-docker volume ls | grep -E 'lembos.deploy|lembos-deploy'   # the volumes left behind; remove them for a fresh start
+scripts/lab-reset.sh          # stops the app host, then removes the account, what Floci started for it, and MailPit
+aspire start                  # a new account, with Lembos installed from nothing
 ```
+
+The administrator's password is kept. The platform's own app host runs a Floci too; what that one started is left
+alone.
 
 ### When something is wrong
 
-| Symptom                                    | Look at                                                                          |
-|--------------------------------------------|----------------------------------------------------------------------------------|
-| `lembos` fails after ten minutes           | `k get pods`, then the logs of whichever is not ready                            |
-| A service cannot reach PostgreSQL or Redis | The `k3s-dns` logs: each `<name> -> <address>` it wrote                          |
-| The install fails before anything starts   | `k logs job/lembos-setup` — the setup job's own report                           |
-| Nothing answers on `*.dev.localhost:9433`  | Something else holds 9433 or 9080, so the `k3s` container could not publish them |
-| The browser warns about the certificate    | The developer certificate is not trusted yet: `aspire certs trust`               |
-| A dashboard panel says "No data"           | Nothing has happened yet — no 5xx, no failed trace — or the first minutes        |
+| Symptom                                   | Look at                                                                                                                                            |
+|-------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
+| `lembos-install` fails                    | Its logs in the dashboard: Terraform's own report names the resource it stopped at                                                                 |
+| `another operation … is in progress`      | A start that was killed left the release half installed: `k delete secret -l owner=helm,status=pending-install`, then start `lembos-install` again |
+| A pod is not ready                        | `k get pods`, then the logs of whichever is not ready                                                                                              |
+| The install fails before anything starts  | `k logs job/lembos-setup`: the setup job's own report                                                                                              |
+| Nothing answers on `*.dev.localhost:4433` | Something else holds 4433, so `floci-aws` could not publish it                                                                                     |
+| The browser warns about the certificate   | The developer certificate is not trusted yet: `aspire certs trust`                                                                                 |

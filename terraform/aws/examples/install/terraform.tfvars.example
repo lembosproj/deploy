@@ -1,0 +1,20 @@
+# Copy to terraform.tfvars and fill in. The secret, mail_password, goes in a file of its own that only you read, such
+# as secrets.auto.tfvars (README.md, Before you start).
+
+domain = "lembos.example.com"
+
+mail = {
+  url          = "smtp://email-smtp.eu-west-1.amazonaws.com:587"
+  username     = "your-smtp-user-name"
+  from_address = "no-reply@example.com"
+}
+
+# Uncomment to make *.<domain> in the domain's Route 53 public zone. Otherwise point it at the ingress_address output
+# yourself.
+# route53_zone_id = "Z0123456789ABCDEFGHIJ"
+
+# Where Let's Encrypt writes about expiring certificates.
+# acme_email = "you@example.com"
+
+# For the AWS sample in this account (values.yaml, sampleData).
+# worker_policy_arns = ["arn:aws:iam::aws:policy/AdministratorAccess"]

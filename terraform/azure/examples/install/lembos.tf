@@ -70,10 +70,12 @@ resource "helm_release" "lembos" {
   name       = local.release
   repository = var.chart.path == null ? "oci://ghcr.io/lembosproj/charts" : null
   chart      = coalesce(var.chart.path, "lembos")
-  version    = var.chart.path == null ? var.chart.version : null
-  namespace  = kubernetes_namespace_v1.lembos.metadata[0].name
-  wait       = true
-  timeout    = 900
+  # A local chart passes its own version: with none, upgrade_install looks the release up while planning, which fails
+  # before the cluster exists.
+  version   = var.chart.path == null ? var.chart.version : yamldecode(file("${var.chart.path}/Chart.yaml")).version
+  namespace = kubernetes_namespace_v1.lembos.metadata[0].name
+  wait      = true
+  timeout   = 900
   # A first install that timed out leaves a failed release behind; the next apply upgrades it rather than refusing
   # the name.
   upgrade_install = true

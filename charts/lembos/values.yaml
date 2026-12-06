@@ -210,6 +210,21 @@ platform:
     # nobody can accept an invitation. A domain that does needs an alias for each of the sample's mailboxes, which
     # the platform's docs/platform-configuration.md lists.
     emailDomain: ~
+    # -- The domain its environments publish their services under: northwind/sandbox's order-api is at
+    # order-api-default.sandbox.northwind.<ingressDomain>. Unset keeps example.com, which reaches nothing.
+    ingressDomain: ~
+    # -- The port its environments' load balancers are reached on from outside, where it is not 80. A service's url
+    # output carries it.
+    ingressPort: ~
+    aws:
+      # -- A real account to build the AWS environments in, its twelve digits, in eu-west-1. Unset uses the local
+      # emulator, which a cluster has not got. Reached at AWS's own endpoints; everything built there is billed.
+      accountId: ~
+      # -- The role it is reached as, which the Orchestrator assumes for each session: the Worker builds the
+      # environments as it, and the Orchestrator signs their clusters' tokens as it. Its trust policy must let the
+      # Orchestrator's role assume it. Unset uses each pod's own role, and the Orchestrator's then also needs access to
+      # the clusters the Worker's builds.
+      roleArn: ~
     azure:
       # -- A real subscription to build the Azure environments in. Unset uses the local emulator, which a cluster has
       # not got. Reached as a managed identity, which needs Contributor and User Access Administrator.
@@ -391,7 +406,8 @@ networkPolicy:
       cidrs: ["169.254.10.11/32", "169.254.20.10/32"]
   # -- HTTPS on 443 to anything outside the cluster: Identity's public origin seen as a load balancer's address,
   # sign-in providers, credentials' issuers and cloud APIs, Slack and Teams, a transcripts bucket, groups' webhooks.
-  # Narrow it to the egress gateway or proxy when that has a fixed address.
+  # The rule to Identity's public origin adds global.publicPort, where one is set. Narrow it to the egress gateway or
+  # proxy when that has a fixed address.
   externalHttps:
     cidrs: ["0.0.0.0/0"]
     ports: [443]
