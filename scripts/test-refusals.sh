@@ -136,9 +136,13 @@ refuses "a duration Prometheus does not write" "prometheusRules.workWaiting.for"
   --set prometheusRules.enabled=true --set-string prometheusRules.workWaiting.for=5min
 
 # ── What Development lets through ──
+# With what the install example gives the lab's values, as chart CI renders them: the mail secret, the public port and
+# where Traefik runs.
 renders "a development install with plain dependencies beside it" "${apis[@]}" \
   -f aspire/Lembos.Deploy.AppHost/values.aspire.yaml \
-  --set-string postgresql.external.password=x --set-string redis.external.password=x
+  --set-string postgresql.external.password=x --set-string redis.external.password=x \
+  --set-string secrets.credentials.mail.existingSecret=lembos-mail --set global.publicPort=4433 \
+  --set-json 'networkPolicy.ingressController.namespaceSelector={"matchLabels":{"kubernetes.io/metadata.name":"traefik"}}'
 renders "MailPit's inbox on a development ingress" "${defaults[@]}" "${apis[@]}" \
   --set global.environment=Development --set mailpit.enabled=true --set "$relay.enabled=false"
 renders "the services under a named mesh" "${defaults[@]}" "${apis[@]}" \
