@@ -116,10 +116,13 @@ spec:
           annotations:
             summary: {{`"{{ $labels.k8s_deployment_name }} keeps restarting"`}}
             description: >-
-              {{`{{ $labels.k8s_deployment_name }}'s containers have restarted again and again. Look first at what the
-              last one died of: kubectl describe pod gives its last state — OOMKilled means resources.limits.memory is
-              too small for it — and kubectl logs --previous its last words; a service that refuses to start names the
-              setting it refused.`}}
+              {{`{{ $labels.k8s_deployment_name }}'s containers have restarted again and again.{{ with printf
+              "max by (k8s_container_status_last_terminated_reason) (k8s_container_restarts{k8s_namespace_name=%q, k8s_deployment_name=%q, k8s_container_status_last_terminated_reason!=\"\"})"
+              $labels.namespace $labels.k8s_deployment_name | query }} Their last runs ended as
+              {{ range $i, $sample := . }}{{ if $i }}, {{ end }}{{ $sample.Labels.k8s_container_status_last_terminated_reason }}{{ end }}.{{ end }}
+              OOMKilled means resources.limits.memory is too small for it. Otherwise look at what the last one died of:
+              kubectl describe pod gives its last state, and kubectl logs --previous its last words; a service that
+              refuses to start names the setting it refused.`}}
             {{- with $rules.alertAnnotations }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

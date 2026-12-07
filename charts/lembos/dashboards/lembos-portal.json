@@ -332,7 +332,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum(increase(http_client_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"portal\",server_address!~\"otel-.*\",error_type!=\"\"}[1h])) or vector(0)",
+          "expr": "sum(increase(http_client_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"portal\",server_address!~\"otel-.*\",error_type!=\"\",error_type!=\"404\"}[1h])) or vector(0)",
           "legendFormat": ""
         }
       ],
@@ -393,7 +393,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum(k8s_deployment_available{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-portal\"})",
+          "expr": "max(k8s_deployment_available{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-portal\"})",
           "legendFormat": ""
         }
       ],
@@ -1364,7 +1364,7 @@
     {
       "type": "timeseries",
       "title": "Failed calls",
-      "description": "Calls that got no answer, or a server error, by destination and why.",
+      "description": "Calls that got no answer, or an error status, by destination and why. A 404 is left out: it is how a store says an object does not exist yet.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1376,7 +1376,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (server_address, error_type) (rate(http_client_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"portal\",server_address!~\"otel-.*\",error_type!=\"\"}[$__rate_interval]))",
+          "expr": "sum by (server_address, error_type) (rate(http_client_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"portal\",server_address!~\"otel-.*\",error_type!=\"\",error_type!=\"404\"}[$__rate_interval]))",
           "legendFormat": "{{server_address}} {{error_type}}"
         }
       ],
@@ -1473,7 +1473,7 @@
       "id": 31,
       "gridPos": {
         "h": 8,
-        "w": 8,
+        "w": 6,
         "x": 0,
         "y": 60
       }
@@ -1481,7 +1481,7 @@
     {
       "type": "timeseries",
       "title": "Memory",
-      "description": "Working set, per pod.",
+      "description": "Each pod's memory, against the container's limit. A pod that reaches the limit is killed.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1495,6 +1495,15 @@
           },
           "expr": "sum by (k8s_pod_name) (k8s_pod_memory_working_set_bytes{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-portal\"})",
           "legendFormat": "{{k8s_pod_name}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "max(k8s_container_memory_limit_bytes{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-portal\"})",
+          "legendFormat": "limit"
         }
       ],
       "fieldConfig": {
@@ -1507,7 +1516,37 @@
             "spanNulls": true
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1523,8 +1562,8 @@
       "id": 32,
       "gridPos": {
         "h": 8,
-        "w": 8,
-        "x": 8,
+        "w": 6,
+        "x": 6,
         "y": 60
       }
     },
@@ -1573,8 +1612,8 @@
       "id": 33,
       "gridPos": {
         "h": 8,
-        "w": 8,
-        "x": 16,
+        "w": 6,
+        "x": 18,
         "y": 60
       }
     },
@@ -1799,7 +1838,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 78
+        "y": 96
       }
     },
     {
@@ -1835,13 +1874,13 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 88
+        "y": 106
       }
     },
     {
       "type": "table",
-      "title": "Failed traces",
-      "description": "The latest traces with an error span in the service.",
+      "title": "Failed spans",
+      "description": "The service's own spans that ended in an error, each on its own row, newest first.",
       "datasource": {
         "type": "tempo",
         "uid": "${tempo}"
@@ -1856,7 +1895,7 @@
           "queryType": "traceql",
           "query": "{ resource.service.name = \"portal\" && status = error }",
           "limit": 20,
-          "tableType": "traces"
+          "tableType": "spans"
         }
       ],
       "fieldConfig": {
@@ -1871,7 +1910,57 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 88
+        "y": 106
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Restarts, by last cause",
+      "description": "Restarts since each pod started, and what each container's last run ended as. OOMKilled means its memory limit is too small; Error, that it crashed.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "max by (k8s_pod_name, k8s_container_status_last_terminated_reason) (k8s_container_restarts{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-portal\"}) > 0",
+          "legendFormat": "{{k8s_pod_name}} ({{k8s_container_status_last_terminated_reason}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 42,
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 78
       }
     }
   ]

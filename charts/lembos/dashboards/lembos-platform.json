@@ -1,7 +1,7 @@
 {
   "uid": "lembos-platform",
-  "title": "Lembos — Platform",
-  "description": "The whole platform: requests, workflows, Kubernetes, runtime, logs and traces.",
+  "title": "Lembos — All platform",
+  "description": "The whole platform at a glance: each service's health, linking to its own dashboard, and what crosses services.",
   "tags": [
     "lembos"
   ],
@@ -57,7 +57,7 @@
   },
   "links": [
     {
-      "title": "Service",
+      "title": "Lembos",
       "type": "dashboards",
       "tags": [
         "lembos"
@@ -270,8 +270,8 @@
     },
     {
       "type": "stat",
-      "title": "Containers not ready",
-      "description": "Containers of running pods that are not ready. A finished job's container is not counted.",
+      "title": "Alerts firing",
+      "description": "The chart's alerts firing now. Each says what is wrong and where to look.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -283,13 +283,13 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "count(k8s_container_ready{k8s_namespace_name=\"lembos\"} == 0 and on (k8s_pod_name) (k8s_pod_phase{k8s_namespace_name=\"lembos\"} == 2)) or vector(0)",
+          "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)",
           "legendFormat": ""
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "short",
           "color": {
             "mode": "thresholds"
           },
@@ -396,8 +396,8 @@
     },
     {
       "type": "stat",
-      "title": "Worker replicas",
-      "description": "Workers the autoscaler is running now.",
+      "title": "Containers not ready",
+      "description": "Containers of running pods that are not ready. A finished job's container is not counted.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -409,7 +409,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "max(k8s_hpa_current_replicas{k8s_hpa_name=~\"(keda-hpa-)?lembos-worker\"})",
+          "expr": "count(k8s_container_ready{k8s_namespace_name=\"lembos\"} == 0 and on (k8s_pod_name) (k8s_pod_phase{k8s_namespace_name=\"lembos\"} == 2)) or vector(0)",
           "legendFormat": ""
         }
       ],
@@ -425,6 +425,10 @@
               {
                 "color": "green",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           }
@@ -454,13 +458,714 @@
     {
       "type": "row",
       "id": 8,
-      "title": "Requests — rate, errors, duration",
+      "title": "Services",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 5
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Orchestrator",
+      "description": "The Orchestrator's requests, errors and latency. Open its dashboard for more.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "links": [
+        {
+          "title": "Open Orchestrator",
+          "url": "/d/lembos-orchestrator?${__url_time_range}"
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"orchestrator\"}[5m])) or vector(0)",
+          "legendFormat": "Requests / s",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"orchestrator\",http_response_status_code=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"orchestrator\"}[5m]))",
+          "legendFormat": "Errors",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"orchestrator\"}[5m])))",
+          "legendFormat": "p95",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "–"
+                }
+              }
+            }
+          ],
+          "noValue": "–"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "reqps"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.01
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.05
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "horizontal",
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 12,
+          "valueSize": 20
+        }
+      },
+      "id": 9,
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 0,
+        "y": 6
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Identity",
+      "description": "Identity's requests, errors and latency. Open its dashboard for more.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "links": [
+        {
+          "title": "Open Identity",
+          "url": "/d/lembos-identity?${__url_time_range}"
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"identity\"}[5m])) or vector(0)",
+          "legendFormat": "Requests / s",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"identity\",http_response_status_code=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"identity\"}[5m]))",
+          "legendFormat": "Errors",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"identity\"}[5m])))",
+          "legendFormat": "p95",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "–"
+                }
+              }
+            }
+          ],
+          "noValue": "–"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "reqps"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.01
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.05
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "horizontal",
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 12,
+          "valueSize": 20
+        }
+      },
+      "id": 10,
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 6,
+        "y": 6
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Portal",
+      "description": "The Portal's requests, errors and latency. Open its dashboard for more.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "links": [
+        {
+          "title": "Open Portal",
+          "url": "/d/lembos-portal?${__url_time_range}"
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"portal\"}[5m])) or vector(0)",
+          "legendFormat": "Requests / s",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"portal\",http_response_status_code=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"portal\"}[5m]))",
+          "legendFormat": "Errors",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_namespace=\"lembos\",http_route!~\"/alive|/health\",service_name=\"portal\"}[5m])))",
+          "legendFormat": "p95",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "–"
+                }
+              }
+            }
+          ],
+          "noValue": "–"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "reqps"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.01
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.05
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "horizontal",
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 12,
+          "valueSize": 20
+        }
+      },
+      "id": 11,
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 12,
+        "y": 6
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Worker",
+      "description": "The Worker's steps in the last hour, and the work waiting for it. Open its dashboard for more.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "links": [
+        {
+          "title": "Open Worker",
+          "url": "/d/lembos-worker?${__url_time_range}"
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(increase(lembos_tool_step_duration_seconds_count{service_namespace=\"lembos\",service_name=\"worker\"}[1h])) or vector(0)",
+          "legendFormat": "Steps (1h)",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(increase(lembos_tool_step_duration_seconds_count{service_namespace=\"lembos\",service_name=\"worker\",outcome=\"failed\"}[1h])) or vector(0)",
+          "legendFormat": "Failed (1h)",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(approximate_backlog_count{job=\"temporal\", taskqueue!~\"temporal_sys.*\"}) or vector(0)",
+          "legendFormat": "Waiting",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "–"
+                }
+              }
+            }
+          ],
+          "noValue": "–"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "horizontal",
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 12,
+          "valueSize": 20
+        }
+      },
+      "id": 12,
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 18,
+        "y": 6
+      }
+    },
+    {
+      "type": "row",
+      "id": 13,
+      "title": "Requests by service",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 12
       },
       "panels": []
     },
@@ -506,12 +1211,12 @@
           "sort": "desc"
         }
       },
-      "id": 9,
+      "id": 14,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 6
+        "y": 13
       }
     },
     {
@@ -540,7 +1245,9 @@
             "lineWidth": 1,
             "fillOpacity": 10,
             "showPoints": "never",
-            "spanNulls": true
+            "spanNulls": true,
+            "axisSoftMin": 0,
+            "axisSoftMax": 0.05
           },
           "min": 0,
           "softMax": 0.05
@@ -558,12 +1265,12 @@
           "sort": "desc"
         }
       },
-      "id": 10,
+      "id": 15,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 6
+        "y": 13
       }
     },
     {
@@ -608,113 +1315,24 @@
           "sort": "desc"
         }
       },
-      "id": 11,
+      "id": 16,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 6
-      }
-    },
-    {
-      "type": "table",
-      "title": "Slowest routes (p95, last 15m)",
-      "description": "Where the time goes: the ten routes with the highest 95th percentile.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "topk(10, histogram_quantile(0.95, sum by (le, service_name, http_route) (rate(http_server_request_duration_seconds_bucket{service_namespace=\"lembos\",http_route!~\"/alive|/health\"}[15m]))) > 0)",
-          "legendFormat": "",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true
-      },
-      "id": 12,
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 14
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Outbound HTTP p95 by destination",
-      "description": "Calls the services make — to Identity, to GitHub, to each other.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le, server_address) (rate(http_client_request_duration_seconds_bucket{service_namespace=\"lembos\"}[$__rate_interval])))",
-          "legendFormat": "{{server_address}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": true
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 13,
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 14
+        "y": 13
       }
     },
     {
       "type": "row",
-      "id": 14,
+      "id": 17,
       "title": "Workflows",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 22
+        "y": 21
       },
       "panels": []
     },
@@ -760,62 +1378,12 @@
           "sort": "desc"
         }
       },
-      "id": 15,
+      "id": 18,
       "gridPos": {
         "h": 8,
-        "w": 6,
+        "w": 8,
         "x": 0,
-        "y": 23
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Oldest pending trigger",
-      "description": "How long the oldest owed start has waited — the sync latency a user feels.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "max by (service_name) (lembos_workflow_triggers_oldest_age_seconds)",
-          "legendFormat": "{{service_name}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": true
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 16,
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 6,
-        "y": 23
+        "y": 22
       }
     },
     {
@@ -869,12 +1437,12 @@
           "sort": "desc"
         }
       },
-      "id": 17,
+      "id": 19,
       "gridPos": {
         "h": 8,
-        "w": 6,
-        "x": 12,
-        "y": 23
+        "w": 8,
+        "x": 8,
+        "y": 22
       }
     },
     {
@@ -919,116 +1487,12 @@
           "sort": "desc"
         }
       },
-      "id": 18,
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 18,
-        "y": 23
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Temporal requests",
-      "description": "Requests the Temporal frontend handled, by operation.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "sum by (operation) (rate(service_requests_total{job=\"temporal\"}[$__rate_interval]))",
-          "legendFormat": "{{operation}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 40,
-            "showPoints": "never",
-            "spanNulls": true,
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 19,
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 31
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Temporal persistence p95",
-      "description": "Temporal's own database calls — the floor under every workflow's latency.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(persistence_latency_bucket{job=\"temporal\"}[$__rate_interval])))",
-          "legendFormat": "{{operation}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": true
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
       "id": 20,
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 31
+        "w": 8,
+        "x": 16,
+        "y": 22
       }
     },
     {
@@ -1040,227 +1504,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 39
+        "y": 30
       },
       "panels": []
-    },
-    {
-      "type": "timeseries",
-      "title": "CPU by pod",
-      "description": "CPU cores in use, from the kubelet.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "sum by (k8s_pod_name) (k8s_pod_cpu_usage{k8s_namespace_name=\"lembos\"})",
-          "legendFormat": "{{k8s_pod_name}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": true
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 22,
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 40
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Memory by pod",
-      "description": "Working set — what the kernel counts against the limit.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "sum by (k8s_pod_name) (k8s_pod_memory_working_set_bytes{k8s_namespace_name=\"lembos\"})",
-          "legendFormat": "{{k8s_pod_name}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": true
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 23,
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 40
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Worker autoscaler",
-      "description": "Replicas the HorizontalPodAutoscaler runs and wants.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "max(k8s_hpa_current_replicas{k8s_hpa_name=~\"(keda-hpa-)?lembos-worker\"})",
-          "legendFormat": "current"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "max(k8s_hpa_desired_replicas{k8s_hpa_name=~\"(keda-hpa-)?lembos-worker\"})",
-          "legendFormat": "desired"
-        },
-        {
-          "refId": "C",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "max(k8s_hpa_max_replicas{k8s_hpa_name=~\"(keda-hpa-)?lembos-worker\"})",
-          "legendFormat": "max"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": true
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 24,
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 40
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Container restarts",
-      "description": "Restarts since each pod started. A rising line is a crash loop.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "sum by (k8s_pod_name) (k8s_container_restarts{k8s_namespace_name=\"lembos\"})",
-          "legendFormat": "{{k8s_pod_name}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": true
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 25,
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 48
-      }
     },
     {
       "type": "timeseries",
@@ -1277,7 +1523,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (k8s_deployment_name) (k8s_deployment_available{k8s_namespace_name=\"lembos\"}) / sum by (k8s_deployment_name) (k8s_deployment_desired{k8s_namespace_name=\"lembos\"})",
+          "expr": "max by (k8s_deployment_name) (k8s_deployment_available{k8s_namespace_name=\"lembos\"}) / max by (k8s_deployment_name) (k8s_deployment_desired{k8s_namespace_name=\"lembos\"})",
           "legendFormat": "{{k8s_deployment_name}}"
         }
       ],
@@ -1304,81 +1550,18 @@
           "sort": "desc"
         }
       },
-      "id": 26,
+      "id": 22,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 48
-      }
-    },
-    {
-      "type": "row",
-      "id": 27,
-      "title": ".NET runtime",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
         "x": 0,
-        "y": 56
-      },
-      "panels": []
-    },
-    {
-      "type": "timeseries",
-      "title": "GC heap by service",
-      "description": "Heap size after the last collection.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "sum by (service_name) (dotnet_gc_last_collection_heap_size_bytes{service_namespace=\"lembos\"})",
-          "legendFormat": "{{service_name}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": true
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 28,
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 0,
-        "y": 57
+        "y": 31
       }
     },
     {
       "type": "timeseries",
-      "title": "Time paused for GC",
-      "description": "Share of time the runtime spent paused for garbage collection.",
+      "title": "Restarts, by last cause",
+      "description": "Restarts since each pod started, and what each container's last run ended as. OOMKilled means its memory limit is too small; Error, that it crashed.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1390,58 +1573,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (service_name) (rate(dotnet_gc_pause_time_seconds_total{service_namespace=\"lembos\"}[$__rate_interval]))",
-          "legendFormat": "{{service_name}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": true
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 29,
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 6,
-        "y": 57
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Thread pool queue",
-      "description": "Work items waiting for a thread. Persistently above zero is thread-pool starvation.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "sum by (service_name) (dotnet_thread_pool_queue_length{service_namespace=\"lembos\"})",
-          "legendFormat": "{{service_name}}"
+          "expr": "max by (k8s_pod_name, k8s_container_status_last_terminated_reason) (k8s_container_restarts{k8s_namespace_name=\"lembos\"}) > 0",
+          "legendFormat": "{{k8s_pod_name}} ({{k8s_container_status_last_terminated_reason}})"
         }
       ],
       "fieldConfig": {
@@ -1467,18 +1600,18 @@
           "sort": "desc"
         }
       },
-      "id": 30,
+      "id": 23,
       "gridPos": {
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 57
+        "y": 31
       }
     },
     {
-      "type": "timeseries",
-      "title": "Exceptions by type",
-      "description": "Exceptions thrown, handled or not.",
+      "type": "stat",
+      "title": "Out of memory",
+      "description": "Containers whose last run was killed for using more memory than their limit. Raise that service's resources.limits.memory.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1490,108 +1623,64 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (service_name, error_type) (rate(dotnet_exceptions_total{service_namespace=\"lembos\"}[$__rate_interval]))",
-          "legendFormat": "{{service_name}} {{error_type}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": true
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 31,
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 18,
-        "y": 57
-      }
-    },
-    {
-      "type": "row",
-      "id": 32,
-      "title": "Logs",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 65
-      },
-      "panels": []
-    },
-    {
-      "type": "timeseries",
-      "title": "Log volume by level",
-      "description": "Log records per interval.",
-      "datasource": {
-        "type": "loki",
-        "uid": "${loki}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "${loki}"
-          },
-          "expr": "sum by (detected_level) (count_over_time({service_namespace=\"lembos\"} [$__auto]))",
-          "legendFormat": "{{detected_level}}",
-          "queryType": "range"
+          "expr": "count(k8s_container_restarts{k8s_namespace_name=\"lembos\",k8s_container_status_last_terminated_reason=\"OOMKilled\"}) or vector(0)",
+          "legendFormat": ""
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 40,
-            "showPoints": "never",
-            "spanNulls": true,
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            }
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
       },
-      "id": 33,
+      "id": 24,
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 66
+        "w": 6,
+        "x": 18,
+        "y": 31
       }
+    },
+    {
+      "type": "row",
+      "id": 25,
+      "title": "Logs and traces",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 39
+      },
+      "panels": []
     },
     {
       "type": "timeseries",
@@ -1636,12 +1725,40 @@
           "sort": "desc"
         }
       },
-      "id": 34,
+      "id": 26,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 40
+      }
+    },
+    {
+      "type": "nodeGraph",
+      "title": "Service map",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${tempo}"
+      },
+      "description": "Calls between services, from spans: request rate and failure share on each edge.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "queryType": "serviceMap",
+          "serviceMapQuery": "{}"
+        }
+      ],
+      "options": {},
+      "id": 27,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 66
+        "y": 40
       }
     },
     {
@@ -1671,53 +1788,12 @@
         "sortOrder": "Descending",
         "dedupStrategy": "none"
       },
-      "id": 35,
+      "id": 28,
       "gridPos": {
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 74
-      }
-    },
-    {
-      "type": "row",
-      "id": 36,
-      "title": "Traces",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 84
-      },
-      "panels": []
-    },
-    {
-      "type": "nodeGraph",
-      "title": "Service map",
-      "datasource": {
-        "type": "tempo",
-        "uid": "${tempo}"
-      },
-      "description": "Calls between services, from spans: request rate and failure share on each edge.",
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "tempo",
-            "uid": "${tempo}"
-          },
-          "queryType": "serviceMap",
-          "serviceMapQuery": "{}"
-        }
-      ],
-      "options": {},
-      "id": 37,
-      "gridPos": {
-        "h": 12,
-        "w": 12,
-        "x": 0,
-        "y": 85
+        "y": 48
       }
     },
     {
@@ -1748,48 +1824,12 @@
       "options": {
         "showHeader": true
       },
-      "id": 38,
+      "id": 29,
       "gridPos": {
-        "h": 6,
-        "w": 12,
-        "x": 12,
-        "y": 85
-      }
-    },
-    {
-      "type": "table",
-      "title": "Slow requests (over 1s)",
-      "description": "The latest traces with a server span that took over a second.",
-      "datasource": {
-        "type": "tempo",
-        "uid": "${tempo}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "tempo",
-            "uid": "${tempo}"
-          },
-          "queryType": "traceql",
-          "query": "{ resource.service.namespace = \"lembos\" && kind = server && duration > 1s }",
-          "limit": 20,
-          "tableType": "traces"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true
-      },
-      "id": 39,
-      "gridPos": {
-        "h": 6,
-        "w": 12,
+        "h": 8,
+        "w": 24,
         "x": 0,
-        "y": 97
+        "y": 58
       }
     }
   ]

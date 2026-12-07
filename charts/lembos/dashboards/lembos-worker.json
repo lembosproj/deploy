@@ -393,7 +393,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "max(k8s_hpa_current_replicas{k8s_hpa_name=~\"(keda-hpa-)?lembos-worker\"}) or sum(k8s_deployment_available{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-worker\"})",
+          "expr": "max(k8s_hpa_current_replicas{k8s_hpa_name=~\"(keda-hpa-)?lembos-worker\"}) or max(k8s_deployment_available{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-worker\"})",
           "legendFormat": ""
         }
       ],
@@ -1150,7 +1150,7 @@
       "id": 24,
       "gridPos": {
         "h": 8,
-        "w": 8,
+        "w": 6,
         "x": 0,
         "y": 42
       }
@@ -1158,7 +1158,7 @@
     {
       "type": "timeseries",
       "title": "Memory",
-      "description": "Each Worker pod's memory, the tools' included.",
+      "description": "Each pod's memory, against the container's limit. A pod that reaches the limit is killed.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1172,11 +1172,100 @@
           },
           "expr": "sum by (k8s_pod_name) (k8s_pod_memory_working_set_bytes{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-worker\"})",
           "legendFormat": "{{k8s_pod_name}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "max(k8s_container_memory_limit_bytes{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-worker\"})",
+          "legendFormat": "limit"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 25,
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 42
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Restarts, by last cause",
+      "description": "Restarts since each pod started, and what each container's last run ended as. OOMKilled means its memory limit is too small; Error, that it crashed.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "max by (k8s_pod_name, k8s_container_status_last_terminated_reason) (k8s_container_restarts{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-worker\"}) > 0",
+          "legendFormat": "{{k8s_pod_name}} ({{k8s_container_status_last_terminated_reason}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
           "custom": {
             "lineWidth": 1,
             "fillOpacity": 10,
@@ -1197,11 +1286,11 @@
           "sort": "desc"
         }
       },
-      "id": 25,
+      "id": 30,
       "gridPos": {
         "h": 8,
-        "w": 8,
-        "x": 8,
+        "w": 6,
+        "x": 12,
         "y": 42
       }
     },
@@ -1250,8 +1339,8 @@
       "id": 26,
       "gridPos": {
         "h": 8,
-        "w": 8,
-        "x": 16,
+        "w": 6,
+        "x": 18,
         "y": 42
       }
     },
@@ -1306,7 +1395,7 @@
     {
       "type": "table",
       "title": "Failed activities",
-      "description": "Activity spans that ended in an error.",
+      "description": "The Worker's activity spans that ended in an error, each on its own row, newest first.",
       "datasource": {
         "type": "tempo",
         "uid": "${tempo}"
@@ -1320,7 +1409,8 @@
           },
           "queryType": "traceql",
           "query": "{ resource.service.name = \"worker\" && name =~ \"RunActivity.*\" && status = error }",
-          "limit": 20
+          "limit": 20,
+          "tableType": "spans"
         }
       ],
       "id": 29,

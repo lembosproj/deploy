@@ -55,7 +55,7 @@ locals {
   promoted_attributes = [
     "service.name", "service.namespace", "service.instance.id", "deployment.environment.name", "k8s.namespace.name",
     "k8s.deployment.name", "k8s.pod.name", "k8s.container.name", "k8s.statefulset.name", "k8s.hpa.name",
-    "k8s.node.name", "k8s.volume.name",
+    "k8s.node.name", "k8s.volume.name", "k8s.container.status.last_terminated_reason",
   ]
 
   # The chart's values that report to it, its dashboards and its alerts included.
@@ -344,6 +344,8 @@ resource "helm_release" "otel_gateway" {
       receivers = {
         jaeger = null
         zipkin = null
+        # What each container's last run ended as, on its series: OOMKilled tells a memory limit from a crash.
+        k8s_cluster = { resource_attributes = { "k8s.container.status.last_terminated_reason" = { enabled = true } } }
         prometheus = {
           config = {
             scrape_configs = [{
