@@ -569,11 +569,14 @@ How long transcripts are kept is `platform.transcripts.retention`, and audit ent
 
 [`dashboards/`](./dashboards) holds the platform's Grafana dashboards, and the chart can ship them:
 
-| Dashboard             | What it answers                                                                                                                                                                                                                  |
-|-----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Lembos — Platform** | Is the platform healthy? Request rate, errors and latency per service, workflow triggers and Temporal, pod CPU and memory, restarts, the Worker autoscaler, .NET runtime, logs by level, the service map, failed and slow traces |
-| **Lembos — Service**  | Where is one service spending its time? Rate, status and latency per route, its pods, its runtime, its logs and traces                                                                                                           |
-| **Lembos — Temporal** | Is Temporal keeping up? Request rate and errors, persistence latency, task queue backlog and schedule-to-start latency, workflow outcomes (`temporal.simple.metrics`)                                                            |
+| Dashboard                 | What it answers                                                                                                                                                                                                                              |
+|---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Lembos — Platform**     | Is the platform healthy? Request rate, errors and latency per service, workflow triggers and Temporal, pod CPU and memory, restarts, the Worker autoscaler, .NET runtime, logs by level, the service map, failed and slow traces             |
+| **Lembos — Orchestrator** | What is the Orchestrator doing? Requests by route, commands and queries by rate, latency and failure (Tempo's span metrics), the workflows it starts, its calls to Temporal, its database, its calls out, its pods, runtime, logs and traces |
+| **Lembos — Identity**     | Are people and services signing in? Requests, sign-ins, token requests and authentication results, account changes, rate limiting, the workflows it starts, its database, its calls out, its pods, runtime, logs and traces                  |
+| **Lembos — Portal**       | Is the Portal responsive? Requests, open circuits and connections, pages opened, event handling and render time, rate limiting, its calls to the Orchestrator and Identity, its pods, runtime, logs and traces                               |
+| **Lembos — Worker**       | Is the Worker keeping up with its work? Steps by outcome and duration, work waiting on its queues, task slots, activities and workflows, its sweeps, its pods and volumes, its errors                                                        |
+| **Lembos — Temporal**     | Is Temporal keeping up? Request rate and errors, persistence latency, task queue backlog and schedule-to-start latency, workflow outcomes (`temporal.simple.metrics`)                                                                        |
 
 ```yaml
 grafanaDashboards:

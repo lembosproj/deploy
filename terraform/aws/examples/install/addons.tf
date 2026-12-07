@@ -300,7 +300,7 @@ resource "helm_release" "tempo" {
   depends_on = [helm_release.prometheus, kubernetes_storage_class_v1.default]
 }
 
-# The kubelet's usage of each pod and container, from every node: a collector per node, sending to the gateway.
+# The kubelet's usage of each pod, container and volume, from every node: a collector per node, sending to the gateway.
 resource "helm_release" "otel_node" {
   count = var.observability ? 1 : 0
 
@@ -328,7 +328,7 @@ resource "helm_release" "otel_node" {
         zipkin     = null
         prometheus = null
         # Auto Mode's kubelets serve a certificate the cluster's CA does not sign.
-        kubeletstats = { insecure_skip_verify = true, collection_interval = "30s", metric_groups = ["node", "pod", "container"] }
+        kubeletstats = { insecure_skip_verify = true, collection_interval = "30s", metric_groups = ["node", "pod", "container", "volume"] }
       }
       processors = {
         # The pod's place in the cluster only: the preset would also make a service.name up from the pod's labels,

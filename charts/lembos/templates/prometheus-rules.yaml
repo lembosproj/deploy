@@ -10,8 +10,10 @@ labelled with its own namespace, and two installs in one cluster stay apart.
 {{- $ctx := dict "root" . "component" "alerts" }}
 {{- $release := printf "{k8s_namespace_name=%q}" .Release.Namespace }}
 {{- $services := printf "{k8s_namespace_name=%q, k8s_deployment_name=~%q}" .Release.Namespace (printf "%s-(identity|orchestrator|portal|worker)" (include "lembos.fullname" .)) }}
-{{- /* Every queue the Worker serves, as PlatformWorkflows in the platform names them, each tool's check queue among them. */}}
-{{- $queues := printf "{%s, taskqueue=~%q}" $rules.temporalSelector "execution|execution-modules|execution-helm|execution-modules-checks|execution-helm-checks|identity-sync|notifications|directory-sync|drift" }}
+{{- /* Every queue the Worker serves, as PlatformWorkflows in the platform names them, each tool's check queue among them.
+Temporal's Prometheus exporter writes a hyphen in a label's value as an underscore, so execution-helm arrives as
+execution_helm; either is matched, so the rule still holds where an exporter keeps the hyphen. */}}
+{{- $queues := printf "{%s, taskqueue=~%q}" $rules.temporalSelector "execution|execution[-_]modules|execution[-_]helm|execution[-_]modules[-_]checks|execution[-_]helm[-_]checks|identity[-_]sync|notifications|directory[-_]sync|drift" }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

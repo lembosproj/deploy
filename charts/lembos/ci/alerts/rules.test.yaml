@@ -36,19 +36,19 @@ tests:
   - name: work waiting
     interval: 1m
     input_series:
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution-modules"}
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_modules"}
         values: 0+60x30
-      - series: poll_success{job="temporal",taskqueue="execution-modules"}
+      - series: poll_success{job="temporal",taskqueue="execution_modules"}
         values: 5x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="identity-sync"}
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="identity_sync"}
         values: 0+60x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution-helm"}
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_helm"}
         values: 0+60x30
-      - series: poll_success{job="temporal",taskqueue="execution-helm"}
+      - series: poll_success{job="temporal",taskqueue="execution_helm"}
         values: 0+1x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution-helm-checks"}
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_helm_checks"}
         values: 0+60x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="someone-else"}
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="someone_else"}
         values: 0+60x30
     alert_rule_test:
       - eval_time: 15m
@@ -56,9 +56,9 @@ tests:
       - eval_time: 16m
         alertname: LembosWorkWaiting
         exp_alerts:
-          - exp_labels: {severity: critical, namespace: lembos, taskqueue: execution-modules}
-          - exp_labels: {severity: critical, namespace: lembos, taskqueue: identity-sync}
-          - exp_labels: {severity: critical, namespace: lembos, taskqueue: execution-helm-checks}
+          - exp_labels: {severity: critical, namespace: lembos, taskqueue: execution_modules}
+          - exp_labels: {severity: critical, namespace: lembos, taskqueue: identity_sync}
+          - exp_labels: {severity: critical, namespace: lembos, taskqueue: execution_helm_checks}
 
   # One failed sync counts for the failure window, and is told once the `for` has passed. A refusal is told the
   # same way, under its own outcome.
