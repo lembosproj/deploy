@@ -354,7 +354,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "max(approximate_backlog_age_seconds{job=\"temporal\", namespace=~\"$namespace\", taskqueue!~\"temporal_sys.*\"}) or vector(0)",
+          "expr": "max((approximate_backlog_age_seconds{job=\"temporal\", namespace=~\"$namespace\", taskqueue!~\"temporal_sys.*\"} and on (taskqueue, partition, task_type) approximate_backlog_count{job=\"temporal\", namespace=~\"$namespace\", taskqueue!~\"temporal_sys.*\"} > 0)) or vector(0)",
           "legendFormat": ""
         }
       ],
@@ -863,7 +863,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "max by (taskqueue) (approximate_backlog_age_seconds{job=\"temporal\", namespace=~\"$namespace\", taskqueue!~\"temporal_sys.*\"})",
+          "expr": "max by (taskqueue) ((approximate_backlog_age_seconds{job=\"temporal\", namespace=~\"$namespace\", taskqueue!~\"temporal_sys.*\"} and on (taskqueue, partition, task_type) approximate_backlog_count{job=\"temporal\", namespace=~\"$namespace\", taskqueue!~\"temporal_sys.*\"} > 0))",
           "legendFormat": "{{taskqueue}}"
         }
       ],

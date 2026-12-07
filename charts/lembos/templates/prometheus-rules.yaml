@@ -58,7 +58,10 @@ spec:
         {{- $age := include "lembos.seconds" (dict "value" .backlogAge "path" "prometheusRules.workWaiting.backlogAge") }}
         - alert: LembosWorkWaiting
           expr: >-
-            max by (taskqueue) (approximate_backlog_age_seconds{{ $queues }}) > {{ $age }}
+            max by (taskqueue) (
+              approximate_backlog_age_seconds{{ $queues }}
+              and on (taskqueue, partition, task_type) approximate_backlog_count{{ $queues }} > 0
+            ) > {{ $age }}
             unless on (taskqueue)
             sum by (taskqueue) (increase(poll_success{{ $queues }}[{{ .backlogAge }}])) > 0
           for: {{ include "lembos.duration" (dict "value" .for "path" "prometheusRules.workWaiting.for") }}

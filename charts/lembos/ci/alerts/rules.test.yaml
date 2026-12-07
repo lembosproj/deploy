@@ -36,20 +36,35 @@ tests:
   - name: work waiting
     interval: 1m
     input_series:
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_modules"}
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_modules",partition="0",task_type="Activity"}
         values: 0+60x30
+      - series: approximate_backlog_count{job="temporal",taskqueue="execution_modules",partition="0",task_type="Activity"}
+        values: 3x30
       - series: poll_success{job="temporal",taskqueue="execution_modules"}
         values: 5x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="identity_sync"}
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="identity_sync",partition="0",task_type="Activity"}
         values: 0+60x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_helm"}
+      - series: approximate_backlog_count{job="temporal",taskqueue="identity_sync",partition="0",task_type="Activity"}
+        values: 3x30
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_helm",partition="0",task_type="Activity"}
         values: 0+60x30
+      - series: approximate_backlog_count{job="temporal",taskqueue="execution_helm",partition="0",task_type="Activity"}
+        values: 3x30
       - series: poll_success{job="temporal",taskqueue="execution_helm"}
         values: 0+1x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_helm_checks"}
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_helm_checks",partition="0",task_type="Activity"}
         values: 0+60x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="someone_else"}
+      - series: approximate_backlog_count{job="temporal",taskqueue="execution_helm_checks",partition="0",task_type="Activity"}
+        values: 3x30
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="someone_else",partition="0",task_type="Activity"}
         values: 0+60x30
+      - series: approximate_backlog_count{job="temporal",taskqueue="someone_else",partition="0",task_type="Activity"}
+        values: 3x30
+      # A partition whose backlog has emptied still reports the age its oldest task had: Temporal keeps the last value.
+      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="directory_sync",partition="1",task_type="Activity"}
+        values: 0+60x30
+      - series: approximate_backlog_count{job="temporal",taskqueue="directory_sync",partition="1",task_type="Activity"}
+        values: 0x30
     alert_rule_test:
       - eval_time: 15m
         alertname: LembosWorkWaiting

@@ -271,7 +271,7 @@
     {
       "type": "stat",
       "title": "Alerts firing",
-      "description": "The chart's alerts firing now. Each says what is wrong and where to look.",
+      "description": "The chart's alerts firing now, each by its name, and how many of it fire: one for each queue or service it is about. Each says what is wrong and where to look, in Prometheus's alerts.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -283,8 +283,8 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)",
-          "legendFormat": ""
+          "expr": "count by (alertname) (ALERTS{alertstate=\"firing\"})",
+          "legendFormat": "{{alertname}}"
         }
       ],
       "fieldConfig": {
@@ -305,7 +305,8 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "noValue": "0"
         },
         "overrides": []
       },
@@ -319,7 +320,11 @@
         },
         "colorMode": "background",
         "graphMode": "area",
-        "textMode": "value"
+        "textMode": "value_and_name",
+        "text": {
+          "titleSize": 12,
+          "valueSize": 20
+        }
       },
       "id": 5,
       "gridPos": {
