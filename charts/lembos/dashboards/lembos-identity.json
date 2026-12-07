@@ -71,13 +71,384 @@
     {
       "type": "row",
       "id": 1,
-      "title": "Requests",
+      "title": "At a glance",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Requests / s",
+      "description": "Every request the service answered.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"identity\",http_route!~\"/alive|/health\"}[$__rate_interval])) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 2,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Server errors",
+      "description": "The share of requests answered with a 5xx.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"identity\",http_route!~\"/alive|/health\",http_response_status_code=~\"5..\"}[$__rate_interval])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"identity\",http_route!~\"/alive|/health\"}[$__rate_interval]))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 3,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Latency p95",
+      "description": "How long the slowest twentieth of requests take.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_namespace=\"lembos\",service_name=\"identity\",http_route!~\"/alive|/health\"}[$__rate_interval])))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 4,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Failed sign-ins",
+      "description": "Sign-ins that failed in the last hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(increase(aspnetcore_authentication_sign_ins_total{service_namespace=\"lembos\",service_name=\"identity\",error_type!=\"\"}[1h])) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 5,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Rate limited",
+      "description": "Requests the rate limiter turned away in the last hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(increase(aspnetcore_rate_limiting_requests_total{service_namespace=\"lembos\",service_name=\"identity\",aspnetcore_rate_limiting_result!=\"acquired\"}[1h])) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 6,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Pods ready",
+      "description": "Pods of the service that are ready, against those wanted.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(k8s_deployment_available{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-identity\"})",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 7,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      }
+    },
+    {
+      "type": "row",
+      "id": 8,
+      "title": "Requests",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
       },
       "panels": []
     },
@@ -127,12 +498,12 @@
           "sort": "desc"
         }
       },
-      "id": 2,
+      "id": 9,
       "gridPos": {
         "h": 9,
         "w": 8,
         "x": 0,
-        "y": 1
+        "y": 6
       }
     },
     {
@@ -181,12 +552,12 @@
           "sort": "desc"
         }
       },
-      "id": 3,
+      "id": 10,
       "gridPos": {
         "h": 9,
         "w": 8,
         "x": 8,
-        "y": 1
+        "y": 6
       }
     },
     {
@@ -231,12 +602,12 @@
           "sort": "desc"
         }
       },
-      "id": 4,
+      "id": 11,
       "gridPos": {
         "h": 9,
         "w": 8,
         "x": 16,
-        "y": 1
+        "y": 6
       }
     },
     {
@@ -299,12 +670,12 @@
           "sort": "desc"
         }
       },
-      "id": 5,
+      "id": 12,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 10
+        "y": 15
       }
     },
     {
@@ -351,24 +722,24 @@
           "sort": "desc"
         }
       },
-      "id": 6,
+      "id": 13,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 10
+        "y": 15
       }
     },
     {
       "type": "row",
-      "id": 7,
+      "id": 14,
       "title": "Sign-ins and tokens",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 18
+        "y": 23
       },
       "panels": []
     },
@@ -418,12 +789,12 @@
           "sort": "desc"
         }
       },
-      "id": 8,
+      "id": 15,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 19
+        "y": 24
       }
     },
     {
@@ -472,12 +843,12 @@
           "sort": "desc"
         }
       },
-      "id": 9,
+      "id": 16,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 19
+        "y": 24
       }
     },
     {
@@ -526,24 +897,24 @@
           "sort": "desc"
         }
       },
-      "id": 10,
+      "id": 17,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 19
+        "y": 24
       }
     },
     {
       "type": "row",
-      "id": 11,
+      "id": 18,
       "title": "Accounts and limits",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 27
+        "y": 32
       },
       "panels": []
     },
@@ -593,12 +964,12 @@
           "sort": "desc"
         }
       },
-      "id": 12,
+      "id": 19,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 28
+        "y": 33
       }
     },
     {
@@ -647,24 +1018,24 @@
           "sort": "desc"
         }
       },
-      "id": 13,
+      "id": 20,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 28
+        "y": 33
       }
     },
     {
       "type": "row",
-      "id": 14,
+      "id": 21,
       "title": "Workflows it starts",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 36
+        "y": 41
       },
       "panels": []
     },
@@ -714,12 +1085,12 @@
           "sort": "desc"
         }
       },
-      "id": 15,
+      "id": 22,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 37
+        "y": 42
       }
     },
     {
@@ -768,12 +1139,12 @@
           "sort": "desc"
         }
       },
-      "id": 16,
+      "id": 23,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 37
+        "y": 42
       }
     },
     {
@@ -827,24 +1198,24 @@
           "sort": "desc"
         }
       },
-      "id": 17,
+      "id": 24,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 37
+        "y": 42
       }
     },
     {
       "type": "row",
-      "id": 18,
+      "id": 25,
       "title": "Database",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 45
+        "y": 50
       },
       "panels": []
     },
@@ -890,12 +1261,12 @@
           "sort": "desc"
         }
       },
-      "id": 19,
+      "id": 26,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 46
+        "y": 51
       }
     },
     {
@@ -949,12 +1320,12 @@
           "sort": "desc"
         }
       },
-      "id": 20,
+      "id": 27,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 46
+        "y": 51
       }
     },
     {
@@ -1008,24 +1379,24 @@
           "sort": "desc"
         }
       },
-      "id": 21,
+      "id": 28,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 46
+        "y": 51
       }
     },
     {
       "type": "row",
-      "id": 22,
+      "id": 29,
       "title": "Calls out",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 54
+        "y": 59
       },
       "panels": []
     },
@@ -1075,12 +1446,12 @@
           "sort": "desc"
         }
       },
-      "id": 23,
+      "id": 30,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 55
+        "y": 60
       }
     },
     {
@@ -1125,12 +1496,12 @@
           "sort": "desc"
         }
       },
-      "id": 24,
+      "id": 31,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 55
+        "y": 60
       }
     },
     {
@@ -1179,24 +1550,24 @@
           "sort": "desc"
         }
       },
-      "id": 25,
+      "id": 32,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 55
+        "y": 60
       }
     },
     {
       "type": "row",
-      "id": 26,
+      "id": 33,
       "title": "Pods",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 63
+        "y": 68
       },
       "panels": []
     },
@@ -1242,12 +1613,12 @@
           "sort": "desc"
         }
       },
-      "id": 27,
+      "id": 34,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 64
+        "y": 69
       }
     },
     {
@@ -1292,12 +1663,12 @@
           "sort": "desc"
         }
       },
-      "id": 28,
+      "id": 35,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 64
+        "y": 69
       }
     },
     {
@@ -1342,24 +1713,24 @@
           "sort": "desc"
         }
       },
-      "id": 29,
+      "id": 36,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 64
+        "y": 69
       }
     },
     {
       "type": "row",
-      "id": 30,
+      "id": 37,
       "title": "Runtime",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 72
+        "y": 77
       },
       "panels": []
     },
@@ -1409,12 +1780,12 @@
           "sort": "desc"
         }
       },
-      "id": 31,
+      "id": 38,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 73
+        "y": 78
       }
     },
     {
@@ -1468,12 +1839,12 @@
           "sort": "desc"
         }
       },
-      "id": 32,
+      "id": 39,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 73
+        "y": 78
       }
     },
     {
@@ -1518,24 +1889,24 @@
           "sort": "desc"
         }
       },
-      "id": 33,
+      "id": 40,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 73
+        "y": 78
       }
     },
     {
       "type": "row",
-      "id": 34,
+      "id": 41,
       "title": "Logs and traces",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 81
+        "y": 86
       },
       "panels": []
     },
@@ -1566,12 +1937,12 @@
         "sortOrder": "Descending",
         "dedupStrategy": "none"
       },
-      "id": 35,
+      "id": 42,
       "gridPos": {
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 82
+        "y": 87
       }
     },
     {
@@ -1602,12 +1973,12 @@
       "options": {
         "showHeader": true
       },
-      "id": 36,
+      "id": 43,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 92
+        "y": 97
       }
     },
     {
@@ -1638,12 +2009,12 @@
       "options": {
         "showHeader": true
       },
-      "id": 37,
+      "id": 44,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 92
+        "y": 97
       }
     }
   ]

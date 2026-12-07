@@ -726,7 +726,7 @@
     {
       "type": "timeseries",
       "title": "Slots in use",
-      "description": "Activity slots in use against those free, by queue. A queue at its limit makes work wait. The tool queues admit steps by the Worker's own step limit, so they show the slots in use only.",
+      "description": "Activity slots in use on each queue, across the Worker's pods: how much work runs at once. A queue whose slots are all in use makes work wait (Time to start).",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -739,16 +739,7 @@
             "uid": "${prometheus}"
           },
           "expr": "sum by (task_queue) (temporal_worker_task_slots_used{service_namespace=\"lembos\",service_name=\"worker\",worker_type=\"ActivityWorker\"})",
-          "legendFormat": "used {{task_queue}}"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "sum by (task_queue) (temporal_worker_task_slots_available{service_namespace=\"lembos\",service_name=\"worker\",worker_type=\"ActivityWorker\"})",
-          "legendFormat": "free {{task_queue}}"
+          "legendFormat": "{{task_queue}}"
         }
       ],
       "fieldConfig": {
@@ -756,9 +747,13 @@
           "unit": "short",
           "custom": {
             "lineWidth": 1,
-            "fillOpacity": 10,
+            "fillOpacity": 40,
             "showPoints": "never",
-            "spanNulls": true
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
           }
         },
         "overrides": []

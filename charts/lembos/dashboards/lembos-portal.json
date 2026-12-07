@@ -71,13 +71,380 @@
     {
       "type": "row",
       "id": 1,
-      "title": "Requests",
+      "title": "At a glance",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Requests / s",
+      "description": "Every request the service answered.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"portal\",http_route!~\"/alive|/health\"}[$__rate_interval])) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 2,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Server errors",
+      "description": "The share of requests answered with a 5xx.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"portal\",http_route!~\"/alive|/health\",http_response_status_code=~\"5..\"}[$__rate_interval])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"portal\",http_route!~\"/alive|/health\"}[$__rate_interval]))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 3,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Latency p95",
+      "description": "How long the slowest twentieth of requests take.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_namespace=\"lembos\",service_name=\"portal\",http_route!~\"/alive|/health\"}[$__rate_interval])))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 4,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Open circuits",
+      "description": "Browser tabs with the Portal open now.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(aspnetcore_components_circuit_active{service_namespace=\"lembos\",service_name=\"portal\"}) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 5,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Failed calls out",
+      "description": "Calls to the Orchestrator and Identity that failed in the last hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(increase(http_client_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"portal\",server_address!~\"otel-.*\",error_type!=\"\"}[1h])) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 6,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Pods ready",
+      "description": "Pods of the service that are ready, against those wanted.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(k8s_deployment_available{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-portal\"})",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 7,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      }
+    },
+    {
+      "type": "row",
+      "id": 8,
+      "title": "Requests",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
       },
       "panels": []
     },
@@ -127,12 +494,12 @@
           "sort": "desc"
         }
       },
-      "id": 2,
+      "id": 9,
       "gridPos": {
         "h": 9,
         "w": 8,
         "x": 0,
-        "y": 1
+        "y": 6
       }
     },
     {
@@ -181,12 +548,12 @@
           "sort": "desc"
         }
       },
-      "id": 3,
+      "id": 10,
       "gridPos": {
         "h": 9,
         "w": 8,
         "x": 8,
-        "y": 1
+        "y": 6
       }
     },
     {
@@ -231,12 +598,12 @@
           "sort": "desc"
         }
       },
-      "id": 4,
+      "id": 11,
       "gridPos": {
         "h": 9,
         "w": 8,
         "x": 16,
-        "y": 1
+        "y": 6
       }
     },
     {
@@ -299,12 +666,12 @@
           "sort": "desc"
         }
       },
-      "id": 5,
+      "id": 12,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 10
+        "y": 15
       }
     },
     {
@@ -351,24 +718,24 @@
           "sort": "desc"
         }
       },
-      "id": 6,
+      "id": 13,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 10
+        "y": 15
       }
     },
     {
       "type": "row",
-      "id": 7,
+      "id": 14,
       "title": "Sessions",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 18
+        "y": 23
       },
       "panels": []
     },
@@ -423,12 +790,12 @@
           "sort": "desc"
         }
       },
-      "id": 8,
+      "id": 15,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 19
+        "y": 24
       }
     },
     {
@@ -477,12 +844,12 @@
           "sort": "desc"
         }
       },
-      "id": 9,
+      "id": 16,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 19
+        "y": 24
       }
     },
     {
@@ -531,24 +898,24 @@
           "sort": "desc"
         }
       },
-      "id": 10,
+      "id": 17,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 19
+        "y": 24
       }
     },
     {
       "type": "row",
-      "id": 11,
+      "id": 18,
       "title": "Rendering",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 27
+        "y": 32
       },
       "panels": []
     },
@@ -594,12 +961,12 @@
           "sort": "desc"
         }
       },
-      "id": 12,
+      "id": 19,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 28
+        "y": 33
       }
     },
     {
@@ -644,12 +1011,12 @@
           "sort": "desc"
         }
       },
-      "id": 13,
+      "id": 20,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 28
+        "y": 33
       }
     },
     {
@@ -698,24 +1065,195 @@
           "sort": "desc"
         }
       },
-      "id": 14,
+      "id": 21,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 28
+        "y": 33
       }
     },
     {
       "type": "row",
-      "id": 15,
+      "id": 22,
+      "title": "Streams",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 41
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Open streams",
+      "description": "Streams open now, by type: each browser tab's circuit, a WebSocket while the tab is open. They are counted here, not as requests.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (lembos_stream_type) (lembos_http_streams_active{service_namespace=\"lembos\",service_name=\"portal\"})",
+          "legendFormat": "{{lembos_stream_type}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 40,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 23,
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 42
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Streams closed",
+      "description": "Streams that closed, per minute, by route.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (http_route) (rate(lembos_http_stream_duration_seconds_count{service_namespace=\"lembos\",service_name=\"portal\"}[$__rate_interval])) * 60",
+          "legendFormat": "{{http_route}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 40,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 24,
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 42
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Stream length (p50)",
+      "description": "How long a stream stays open before it closes, by route.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le, http_route) (rate(lembos_http_stream_duration_seconds_bucket{service_namespace=\"lembos\",service_name=\"portal\"}[$__rate_interval])))",
+          "legendFormat": "{{http_route}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 25,
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 42
+      }
+    },
+    {
+      "type": "row",
+      "id": 26,
       "title": "Calls to the Orchestrator and Identity",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 36
+        "y": 50
       },
       "panels": []
     },
@@ -765,12 +1303,12 @@
           "sort": "desc"
         }
       },
-      "id": 16,
+      "id": 27,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 37
+        "y": 51
       }
     },
     {
@@ -815,12 +1353,12 @@
           "sort": "desc"
         }
       },
-      "id": 17,
+      "id": 28,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 37
+        "y": 51
       }
     },
     {
@@ -869,24 +1407,24 @@
           "sort": "desc"
         }
       },
-      "id": 18,
+      "id": 29,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 37
+        "y": 51
       }
     },
     {
       "type": "row",
-      "id": 19,
+      "id": 30,
       "title": "Pods",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 45
+        "y": 59
       },
       "panels": []
     },
@@ -932,12 +1470,12 @@
           "sort": "desc"
         }
       },
-      "id": 20,
+      "id": 31,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 46
+        "y": 60
       }
     },
     {
@@ -982,12 +1520,12 @@
           "sort": "desc"
         }
       },
-      "id": 21,
+      "id": 32,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 46
+        "y": 60
       }
     },
     {
@@ -1032,24 +1570,24 @@
           "sort": "desc"
         }
       },
-      "id": 22,
+      "id": 33,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 46
+        "y": 60
       }
     },
     {
       "type": "row",
-      "id": 23,
+      "id": 34,
       "title": "Runtime",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 54
+        "y": 68
       },
       "panels": []
     },
@@ -1099,12 +1637,12 @@
           "sort": "desc"
         }
       },
-      "id": 24,
+      "id": 35,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 55
+        "y": 69
       }
     },
     {
@@ -1158,12 +1696,12 @@
           "sort": "desc"
         }
       },
-      "id": 25,
+      "id": 36,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 55
+        "y": 69
       }
     },
     {
@@ -1208,24 +1746,24 @@
           "sort": "desc"
         }
       },
-      "id": 26,
+      "id": 37,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 55
+        "y": 69
       }
     },
     {
       "type": "row",
-      "id": 27,
+      "id": 38,
       "title": "Logs and traces",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 63
+        "y": 77
       },
       "panels": []
     },
@@ -1256,12 +1794,12 @@
         "sortOrder": "Descending",
         "dedupStrategy": "none"
       },
-      "id": 28,
+      "id": 39,
       "gridPos": {
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 64
+        "y": 78
       }
     },
     {
@@ -1292,12 +1830,12 @@
       "options": {
         "showHeader": true
       },
-      "id": 29,
+      "id": 40,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 74
+        "y": 88
       }
     },
     {
@@ -1328,12 +1866,12 @@
       "options": {
         "showHeader": true
       },
-      "id": 30,
+      "id": 41,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 74
+        "y": 88
       }
     }
   ]
