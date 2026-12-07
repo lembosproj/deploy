@@ -726,7 +726,7 @@
     {
       "type": "timeseries",
       "title": "Slots in use",
-      "description": "Activity slots in use against those free, by queue. A queue at its limit makes work wait.",
+      "description": "Activity slots in use against those free, by queue. A queue at its limit makes work wait. The tool queues admit steps by the Worker's own step limit, so they show the slots in use only.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1213,7 +1213,7 @@
     {
       "type": "timeseries",
       "title": "Workspace volume used",
-      "description": "How full each pod's volumes are: workspaces and the provider cache.",
+      "description": "How full the volumes the tools write to are, per pod: the workspace, with the provider cache, and tmp.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1225,7 +1225,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "1 - (sum by (k8s_pod_name, k8s_volume_name) (k8s_volume_available{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-worker\"}) / sum by (k8s_pod_name, k8s_volume_name) (k8s_volume_capacity{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-worker\"}))",
+          "expr": "1 - (sum by (k8s_pod_name, k8s_volume_name) (k8s_volume_available_bytes{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-worker\",k8s_volume_name=~\"workspace|tmp\"}) / sum by (k8s_pod_name, k8s_volume_name) (k8s_volume_capacity_bytes{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-worker\",k8s_volume_name=~\"workspace|tmp\"}))",
           "legendFormat": "{{k8s_pod_name}} {{k8s_volume_name}}"
         }
       ],

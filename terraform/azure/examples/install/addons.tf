@@ -55,7 +55,7 @@ locals {
   promoted_attributes = [
     "service.name", "service.namespace", "service.instance.id", "deployment.environment.name", "k8s.namespace.name",
     "k8s.deployment.name", "k8s.pod.name", "k8s.container.name", "k8s.statefulset.name", "k8s.hpa.name",
-    "k8s.node.name",
+    "k8s.node.name", "k8s.volume.name",
   ]
 
   # The chart's values that report to it, its dashboards and its alerts included.
