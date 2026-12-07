@@ -69,13 +69,13 @@ public sealed partial class Walkthrough
         // MailPit follows the system's scheme, so each is emulated and the message loaded again under it.
         foreach (var (mode, scheme) in new[] { ("Light", ColorScheme.Light), ("Dark", ColorScheme.Dark) })
         {
-            await page.EmulateMediaAsync(new() { ColorScheme = scheme });
+            await page.EmulateMediaAsync(new PageEmulateMediaOptions { ColorScheme = scheme });
             await page.GotoAsync($"{_quickstart.MailPit}/view/{id}");
             await page.WaitForTimeoutAsync(800);
-            await page.ScreenshotAsync(new()
+            await page.ScreenshotAsync(new PageScreenshotOptions
             {
                 Path = _portal.PathOf("walkthrough-invite-email", mode),
-                Clip = new() { X = 435, Y = 60, Width = 1300, Height = 570 }
+                Clip = new Clip { X = 435, Y = 60, Width = 1300, Height = 570 }
             });
         }
 
@@ -85,15 +85,15 @@ public sealed partial class Walkthrough
             var state = Convert.ToBase64String(Encoding.UTF8.GetBytes(
                 JsonSerializer.Serialize(new { SystemDarkMode = false, ThemeMode = value, DrawerOpen = (bool?)null })));
 
-            await context.AddCookiesAsync([new() { Name = ".Lembos.LayoutState", Value = Uri.EscapeDataString(state), Domain = Quickstart.Identity, Path = "/" }]);
+            await context.AddCookiesAsync([new Cookie { Name = ".Lembos.LayoutState", Value = Uri.EscapeDataString(state), Domain = Quickstart.Identity, Path = "/" }]);
             await page.GotoAsync(link);
             await page.WaitForTimeoutAsync(600);
 
             var card = (await page.Locator(".mud-paper").First.BoundingBoxAsync())!;
-            await page.ScreenshotAsync(new()
+            await page.ScreenshotAsync(new PageScreenshotOptions
             {
                 Path = _portal.PathOf("walkthrough-accept-invite", mode),
-                Clip = new() { X = card.X - 40, Y = card.Y - 40, Width = card.Width + 80, Height = card.Height + 80 }
+                Clip = new Clip { X = card.X - 40, Y = card.Y - 40, Width = card.Width + 80, Height = card.Height + 80 }
             });
         }
 
@@ -101,7 +101,7 @@ public sealed partial class Walkthrough
         var password = $"{Convert.ToBase64String(RandomNumberGenerator.GetBytes(18))}aA1!";
         await page.Locator("input[name=\"Input.Password\"]").FillAsync(password);
         await page.Locator("input[name=\"Input.ConfirmPassword\"]").FillAsync(password);
-        await page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("activate account", RegexOptions.IgnoreCase) }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { NameRegex = new Regex("activate account", RegexOptions.IgnoreCase) }).ClickAsync();
         await page.WaitForTimeoutAsync(1500);
 
         StringAssert.Contains(await page.Locator("body").InnerTextAsync(), "has been activated");
@@ -143,16 +143,23 @@ public sealed partial class Walkthrough
     {
         await _portal.GoAsync("/platform/execution-targets?dialog=register");
         var sheet = _portal.Sheet;
-        await sheet.GetByLabel("Namespace").FillAsync("platform");
-        await sheet.GetByLabel("Name", new() { Exact = true }).FillAsync("local-k3s");
-        await _portal.ChooseAsync(sheet, "Type", "Kubernetes cluster");
-        await _portal.ChooseAsync(sheet, "Credential", "Kubeconfig");
-        await sheet.GetByLabel("Description").FillAsync("The k3s cluster the quickstart runs in Docker. Lembos deploys into the cluster it runs on.");
+        await sheet.GetByLabel("Namespace").First.FillAsync("platform");
+        await sheet.GetByLabel("Name", new LocatorGetByLabelOptions { Exact = true }).First.FillAsync("aws-nonproduction");
+        await _portal.ChooseAsync(sheet, "Type", "AWS account");
+        await _portal.Page.WaitForTimeoutAsync(800);
+        await sheet.GetByLabel("Account id").FillAsync(Quickstart.AccountId);
         await _portal.PickAsync(sheet, "Owner", string.Empty, "Platform");
 
-        // Captured before the kubeconfig goes in: the document carries the cluster's admin key.
+        // The platform reaches the account as a role in it, which its own role is allowed to assume: no key to keep.
+        await _portal.ChooseAsync(sheet, "Credential", "New credential");
+        await _portal.Page.WaitForTimeoutAsync(800);
+        await sheet.GetByLabel("Namespace").Last.FillAsync("platform");
+        await sheet.GetByLabel("Name", new LocatorGetByLabelOptions { Exact = true }).Last.FillAsync("aws-role");
+        await _portal.ChooseAsync(sheet, "Authenticates with", "Role");
+        await sheet.GetByLabel("Role ARN").FillAsync(Quickstart.RoleArn);
+        await sheet.GetByLabel("Description").Last.FillAsync(
+            "The account the lab's emulator plays. Non-production work lands here: the sandbox is built in it.");
         await _portal.ShotAsync("walkthrough-register-target");
-        await sheet.GetByLabel("Kubeconfig").FillAsync(_quickstart.InClusterKubeConfig);
         await _portal.ConfirmAsync("Register", 2000);
 
         var target = new Uri(_portal.Page.Url).AbsolutePath;

@@ -1,0 +1,38 @@
+@echo off
+rem Runs the walkthrough against the quickstart this repository's app host runs.
+rem
+rem   run.cmd            against the quickstart as it is: it must be fresh, or the test is inconclusive
+rem   run.cmd --fresh    makes the quickstart anew first: scripts\lab-reset.cmd, then aspire start
+setlocal EnableExtensions
+
+for %%I in ("%~dp0.") do set "here=%%~fI"
+for %%I in ("%~dp0..\..") do set "repo=%%~fI"
+
+if /i not "%~1"=="--fresh" goto :test
+
+call "%repo%\scripts\lab-reset.cmd"
+if errorlevel 1 exit /b 1
+
+pushd "%repo%"
+aspire start
+set "started=%errorlevel%"
+popd
+if not "%started%"=="0" exit /b %started%
+
+rem Up when the chart's services are: the Portal answers by sending a browser to Identity.
+echo Waiting for the platform to answer...
+set /a tries=0
+:wait
+set "code="
+for /f %%C in ('curl -sk -o NUL -w "%%{http_code}" https://portal.dev.localhost:4433/') do set "code=%%C"
+if "%code%"=="302" goto :test
+set /a tries+=1
+if %tries% geq 120 goto :test
+timeout /t 5 /nobreak >nul
+goto :wait
+
+:test
+rem Run as the test application it is, not through dotnet test, which keeps the test's output until it ends: run
+rem directly, MSTest echoes each line of progress as it happens (testconfig.json), and that is the progress shown.
+dotnet run --project "%here%" -- --progress off
+exit /b %errorlevel%

@@ -22,7 +22,8 @@ postgresql = {
   deletion_protection = false
 }
 
-# TRIAL (the Northwind sample on Floci): the Worker's role builds the sample's landing zones.
+# What the Worker builds in the lab's account, as the walkthrough and the sample do: VPCs, EKS clusters, databases and
+# caches. A lab account is its own to build in; a real install grants only what its blueprints need.
 worker_policy_arns = ["arn:aws:iam::aws:policy/AdministratorAccess"]
 
 # Where the platform reports to, as a team trying it out would want: Grafana at grafana.dev.localhost:4433.

@@ -23,10 +23,10 @@ with a trusted developer certificate. The Portal is then at `https://portal.dev.
 from nothing, and what to look at when something is wrong.
 
 From there, the [walkthrough on lembos.dev](https://lembos.dev/docs/walkthrough) takes the quickstart from empty to a service
-running with its database and cache, all through the Portal. It is also a test here, and runs on its own:
+running with its cache, all through the Portal. It is also a test here, and runs on its own:
 
 ```shell
-aspire/Lembos.Deploy.Walkthrough/run.sh --fresh
+aspire/Lembos.Deploy.Walkthrough/run.sh --fresh      # aspire\Lembos.Deploy.Walkthrough\run.cmd --fresh on Windows
 ```
 
 ## What is here
@@ -36,7 +36,7 @@ aspire/Lembos.Deploy.Walkthrough/run.sh --fresh
 | [`aspire`](./aspire/Lembos.Deploy.AppHost)                  | The getting-started app host: an AWS account in Floci, a mail relay, and the install of this chart into the account with `terraform/aws`                                                        |
 | [`aspire/…Walkthrough`](./aspire/Lembos.Deploy.Walkthrough) | The lembos.dev walkthrough as a Playwright test against that app host's quickstart, and the source of its screenshots                                                                           |
 | [`charts/lembos`](./charts/lembos)                          | The Helm chart: the four services, a setup job that makes every Secret and key, and PostgreSQL, Redis and Temporal — simple, highly available or external                                       |
-| [`scripts`](./scripts)                                      | The platform contract's copy (`sync-platform-schema.sh`), the refusal and alert tests, and `lab-env.sh` and `lab-reset.sh` for the app host's lab                                               |
+| [`scripts`](./scripts)                                      | The platform contract's copy (`sync-platform-schema.sh`), the refusal and alert tests, and `lab-env` and `lab-reset` for the app host's lab, each as `.sh` and `.cmd`                           |
 | [`terraform/azure`](./terraform/azure)                      | A Terraform module that prepares Azure for the chart: network, AKS, PostgreSQL, Redis and storage across availability zones, with the chart's values as outputs                                 |
 | [`terraform/aws`](./terraform/aws)                          | A Terraform module that prepares AWS for the chart: network, EKS in Auto Mode, PostgreSQL, Valkey, S3 and the services' IAM roles across availability zones, with the chart's values as outputs |
 

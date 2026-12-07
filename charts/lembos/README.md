@@ -787,6 +787,9 @@ source scripts/lab-env.sh     # KUBECONFIG for the lab's cluster, and `k` for ku
 k get pods
 ```
 
+On Windows, `call scripts\lab-env.cmd` does the same for the Command Prompt. Either takes an EKS cluster's name, such as
+`northwind-dev`, to point at an environment's cluster instead.
+
 ### Another platform release, or a changed value
 
 `aspire stop`, then change `appVersion` in `Chart.yaml`, a template, a value in `values.aspire.yaml` or a setting in
@@ -799,6 +802,8 @@ it made.
 scripts/lab-reset.sh          # stops the app host, then removes the account, what Floci started for it, and MailPit
 aspire start                  # a new account, with Lembos installed from nothing
 ```
+
+On Windows, `scripts\lab-reset.cmd` does the same.
 
 The administrator's password is kept. The platform's own app host runs a Floci too; what that one started is left
 alone.

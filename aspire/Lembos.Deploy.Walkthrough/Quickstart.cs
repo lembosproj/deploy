@@ -6,7 +6,7 @@ namespace Lembos.Deploy.Walkthrough;
 
 /// <summary>
 /// The quickstart the app host in <c>aspire/Lembos.Deploy.AppHost</c> runs, as the walkthrough reaches it: the
-/// Portal's address, the cluster's kubeconfigs, the administrator the chart created, and MailPit.
+/// Portal's address, the clusters Floci runs, the administrator the chart created, and MailPit.
 /// </summary>
 /// <remarks>
 /// Everything is read from what the app host leaves behind rather than configured, so a run needs nothing but a
@@ -18,6 +18,14 @@ internal sealed class Quickstart
     public const string Identity = "identity.dev.localhost:4433";
     public const string AdminEmail = "admin@dev.localhost";
 
+    /// <summary>The lab's AWS account, which Floci plays, and the role the app host makes in it for the platform.</summary>
+    public const string AccountId = "000000000000";
+    public const string Region = "eu-west-1";
+    public const string RoleArn = $"arn:aws:iam::{AccountId}:role/lembos-quickstart";
+
+    /// <summary>The EKS cluster the install example names after its <c>name</c>, which the lab sets to lembos.</summary>
+    private const string PlatformCluster = "lembos";
+
     private Quickstart(string appHost, Kubernetes cluster, string adminPassword, string mailPit)
     {
         AppHostDirectory = appHost;
@@ -28,20 +36,13 @@ internal sealed class Quickstart
 
     public string AppHostDirectory { get; }
 
-    /// <summary>The cluster, through the kubeconfig the host reaches it with.</summary>
+    /// <summary>The cluster the platform runs in.</summary>
     public Kubernetes Cluster { get; }
 
     public string AdminPassword { get; }
 
     /// <summary>MailPit's web address, where the invitation lands.</summary>
     public string MailPit { get; }
-
-    /// <summary>
-    /// The kubeconfig a pod in the cluster reaches its own API server with — <c>k3s:6443</c>, not the host's
-    /// <c>127.0.0.1</c> — which is what the execution target registers: the platform deploys into the cluster it runs
-    /// on, from inside it.
-    /// </summary>
-    public string InClusterKubeConfig => File.ReadAllText(Path.Combine(AppHostDirectory, ".k3s", "k3s", "container", "kubeconfig.yaml"));
 
     /// <summary>The quickstart, or null with why not where it is not up.</summary>
     public static async Task<(Quickstart? Quickstart, string? Missing)> FindAsync()
@@ -51,12 +52,8 @@ internal sealed class Quickstart
         if (appHost is null)
             return (null, "aspire/Lembos.Deploy.AppHost was not found above the test's output directory.");
 
-        var kubeConfig = Path.Combine(appHost, ".k3s", "k3s", "local", "kubeconfig.yaml");
-
-        if (!File.Exists(kubeConfig))
-            return (null, $"No cluster: {kubeConfig} does not exist. Start the quickstart with `aspire start` in the repository.");
-
-        var cluster = new Kubernetes(KubernetesClientConfiguration.BuildConfigFromConfigFile(kubeConfig));
+        if (ClusterOf(PlatformCluster) is not { } cluster)
+            return (null, "No cluster: Floci runs no EKS cluster named lembos. Start the quickstart with `aspire start` in the repository.");
 
         try
         {
@@ -70,8 +67,39 @@ internal sealed class Quickstart
         }
         catch (Exception ex) when (ex is HttpRequestException or k8s.Autorest.HttpOperationException)
         {
-            return (null, $"The cluster did not answer through {kubeConfig}: {ex.Message}");
+            return (null, $"The lembos cluster did not answer: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// An EKS cluster Floci runs, by the name its cluster was created with, as this machine reaches it; null while
+    /// Floci runs none by that name.
+    /// </summary>
+    /// <remarks>
+    /// Floci runs each EKS cluster as a k3s container, labelled with the cluster's name, and publishes its API on a port
+    /// of this machine. k3s's own kubeconfig is read from the container and pointed at that port, as
+    /// <c>scripts/lab-env.sh</c> does: the address <c>aws eks update-kubeconfig</c> gives is the one the cluster's pods
+    /// use, which this machine does not reach.
+    /// </remarks>
+    public static Kubernetes? ClusterOf(string name)
+    {
+        var container = Docker("ps", "-q", "--filter", "label=io.floci.service=eks", "--filter", $"label=io.floci.resource-id={name}")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+
+        if (container is null)
+            return null;
+
+        var published = Docker("port", container, "6443/tcp").Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+
+        if (published is null)
+            return null;
+
+        var port = published[(published.LastIndexOf(':') + 1)..];
+        var kubeConfig = Docker("exec", container, "cat", "/etc/rancher/k3s/k3s.yaml")
+            .Replace("https://127.0.0.1:6443", $"https://127.0.0.1:{port}", StringComparison.Ordinal);
+
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(kubeConfig));
+        return new Kubernetes(KubernetesClientConfiguration.BuildConfigFromConfigFile(stream));
     }
 
     private static string? AppHostOf(string from)
@@ -90,24 +118,37 @@ internal sealed class Quickstart
     /// <summary>Where the app host published MailPit's web port, read from Docker: Aspire picks the port.</summary>
     private static string? MailPitAddress()
     {
-        var docker = Process.Start(new ProcessStartInfo("docker", ["ps", "--format", "{{.Image}}\t{{.Ports}}"])
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        });
-
-        if (docker is null)
-            return null;
-
-        var containers = docker.StandardOutput.ReadToEnd();
-        docker.WaitForExit();
-
         // axllent/mailpit:v1.22.3	127.0.0.1:27976->1025/tcp, 127.0.0.1:27977->8025/tcp
-        var mapping = containers.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+        var mapping = Docker("ps", "--format", "{{.Image}}\t{{.Ports}}")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Where(line => line.StartsWith("axllent/mailpit", StringComparison.Ordinal))
             .SelectMany(line => line.Split('\t', 2)[^1].Split(',', StringSplitOptions.TrimEntries))
             .FirstOrDefault(port => port.EndsWith("->8025/tcp", StringComparison.Ordinal));
 
         return mapping is null ? null : $"http://{mapping[..mapping.IndexOf("->", StringComparison.Ordinal)]}";
+    }
+
+    /// <summary>What a docker command prints; empty where it fails or Docker is not there.</summary>
+    private static string Docker(params string[] arguments)
+    {
+        try
+        {
+            using var docker = Process.Start(new ProcessStartInfo("docker", arguments)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+
+            if (docker is null)
+                return string.Empty;
+
+            var output = docker.StandardOutput.ReadToEnd();
+            docker.WaitForExit();
+            return docker.ExitCode == 0 ? output : string.Empty;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return string.Empty;
+        }
     }
 }

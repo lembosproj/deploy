@@ -21,4 +21,6 @@ if [[ "${1:-}" == "--fresh" ]]; then
   done
 fi
 
-dotnet test --project "$here"
+# Run as the test application it is, not through dotnet test, which keeps the test's output until it ends: run
+# directly, MSTest echoes each line of progress as it happens (testconfig.json), and that is the progress shown.
+dotnet run --project "$here" -- --progress off

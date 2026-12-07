@@ -33,3 +33,13 @@ obj/
 
 # The walkthrough's screens (aspire/Lembos.Deploy.Walkthrough), copied to lembos.dev from here.
 artifacts/
+
+# MSTest test Results
+[Tt]est[Rr]esult*/
+.[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+
+# NUnit
+*.VisualState.xml
+TestResult.xml
+nunit-*.xml

@@ -24,9 +24,10 @@ platform:
       # The example's relay, which is MailPit here: it offers no STARTTLS.
       mail:
         security: None
-  # TRIAL (the Northwind sample on Floci): seeded on the first start, built in the account as the Worker's role.
+  # The Northwind sample, off so the Portal starts empty, as the walkthrough expects. To try it, set enabled to true,
+  # then scripts/lab-reset.sh and aspire start: it is seeded on the first start, and built in the lab's account.
   sampleData:
-    enabled: true
+    enabled: false
     cloud: aws
     # Its services at http://<component>-<slot>.<environment>.northwind.dev.localhost:4480, the app host's port for Floci's 80.
     ingressDomain: dev.localhost
