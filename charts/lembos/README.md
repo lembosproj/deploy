@@ -574,11 +574,11 @@ How long transcripts are kept is `platform.transcripts.retention`, and audit ent
 | Dashboard                 | What it answers                                                                                                                                                                                                                                                                            |
 |---------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Lembos — All platform** | Is the platform healthy? Requests, errors, latency and alerts firing at a glance, each service's few numbers with a link to its dashboard, requests by service, workflow triggers and Temporal's backlog, deployments and restarts, errors by service, the service map and failed requests |
-| **Lembos — Orchestrator** | What is the Orchestrator doing? Requests by route, commands and queries by rate, latency and failure (Tempo's span metrics), the workflows it starts, its calls to Temporal, its database, its calls out, its pods, runtime, logs and traces                                               |
-| **Lembos — Identity**     | Are people and services signing in? Requests, sign-ins, token requests and authentication results, account changes, rate limiting, the workflows it starts, its database, its calls out, its pods, runtime, logs and traces                                                                |
+| **Lembos — Orchestrator** | What is the Orchestrator doing? Requests by route, commands and queries by rate, latency and failure (Tempo's span metrics), the workflows it starts, its calls to Temporal, its database, its calls to Identity and to object storage, its pods, runtime, logs and traces                 |
+| **Lembos — Identity**     | Are people and services signing in? Requests, sign-ins, token requests and authentication results, account changes, rate limiting, the workflows it starts, its database, its calls to the Orchestrator and to a directory or sign-in provider, its pods, runtime, logs and traces         |
 | **Lembos — Portal**       | Is the Portal responsive? Requests, open circuits and connections, pages opened, event handling and render time, rate limiting, its calls to the Orchestrator and Identity, its pods, runtime, logs and traces                                                                             |
 | **Lembos — Worker**       | Is the Worker keeping up with its work? Steps by outcome and duration, work waiting on its queues, task slots, activities and workflows, its sweeps, its pods and volumes, its errors                                                                                                      |
-| **Lembos — Temporal**     | Is Temporal keeping up? Request rate and errors, persistence latency, task queue backlog and schedule-to-start latency, workflow outcomes (`temporal.simple.metrics`)                                                                                                                      |
+| **Lembos — Temporal**     | Is Temporal keeping up? At a glance: requests, errors, latency, work waiting and failed workflows; then Request rate and errors, persistence latency, task queue backlog and schedule-to-start latency, workflow outcomes (`temporal.simple.metrics`)                                      |
 
 ```yaml
 grafanaDashboards:
@@ -590,16 +590,91 @@ Grafana's dashboard sidecar — the one kube-prometheus-stack and the Grafana ch
 label. Without one, import the JSON files as they are: each picks its metrics, logs and traces data sources from the
 `prometheus`, `loki` and `tempo` variables at its top, so no data source names are assumed.
 
-They read what an OpenTelemetry pipeline produces when the services export to it (`global.otel.endpoint`):
+They read what an OpenTelemetry pipeline produces when the services export to it. The AWS and Azure install examples
+install such a pipeline in the cluster when `observability` is on, with these values set; with a stack of your own,
+[Your own observability stack](#your-own-observability-stack) lists what it needs.
 
-| Signal  | Expected in | What the queries rely on                                                                                                                                                                       |
-|---------|-------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Metrics | Prometheus  | OTLP ingestion with `service.name`, `service.namespace` and the `k8s.*` names promoted to labels; the k8s attributes processor and the kubelet and cluster receivers for the Kubernetes panels |
-| Logs    | Loki 3      | OTLP ingestion, so `service_name` is a label and severity and `trace_id` are structured metadata                                                                                               |
-| Traces  | Tempo       | Its metrics generator writing the service graph and span metrics to the same Prometheus                                                                                                        |
+## Your own observability stack
 
-The AWS install example installs exactly that pipeline in the cluster when `observability` is on, and the lab runs it:
-[its `addons.tf`](../../terraform/aws/examples/install/addons.tf) is a working configuration to copy.
+A team that already runs a collector, Prometheus, Loki, Tempo and Grafana can have Lembos report to them. Each piece
+below says which panels and alerts read it, so a panel that stays empty points at what is missing. The install
+examples' [`addons.tf`](../../terraform/aws/examples/install/addons.tf) is a working configuration of all of them to
+copy from.
+
+The dashboards expect the release named `lembos`, in the `lembos` namespace, as the examples install it: the
+Kubernetes panels and the restart alerts select on its namespace and its Deployments' names.
+
+### The chart's values
+
+```yaml
+global:
+  otel:
+    endpoint: http://otel-collector.monitoring:4317   # your collector's OTLP receiver
+    protocol: grpc
+temporal:
+  simple:
+    metrics:
+      enabled: true          # Temporal's server metrics, for the Temporal dashboard and the queues' alerts
+      from:                  # who may scrape them: your collector's namespace
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+grafanaDashboards:
+  enabled: true
+  namespace: monitoring      # where Grafana's dashboard sidecar looks
+prometheusRules:
+  enabled: true
+  namespace: monitoring      # where the Prometheus Operator looks
+  labels:
+    release: kube-prometheus-stack   # what its rule selector matches
+```
+
+With Temporal in high-available mode or outside the cluster, scrape its server's metrics yourself, as the job
+`temporal`.
+
+### The collector
+
+| Part                                                                                                                          | Read by                                                                                                      |
+|-------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
+| An OTLP receiver, on the port `global.otel.endpoint` names                                                                    | Every service panel: requests, runtime, workflows, steps, logs and traces                                    |
+| The `k8s_cluster` receiver, on one replica, with the resource attribute `k8s.container.status.last_terminated_reason` enabled | Deployments available, Pods ready, Restarts by last cause, Out of memory; the restart and unavailable alerts |
+| The `kubeletstats` receiver on every node, with the metric groups `node`, `pod`, `container` and `volume`                     | CPU, Memory and Workspace volume used                                                                        |
+| The `k8sattributes` processor, matching by pod name and namespace, adding `k8s.deployment.name`                               | Every Kubernetes panel and the restart alert, which select on the Deployment                                 |
+| A `prometheus` receiver scraping `lembos-temporal-metrics.lembos:8000` as the job `temporal`                                  | The Temporal dashboard, the Worker's waiting work, and the work-waiting alert                                |
+
+Metrics go to Prometheus's OTLP endpoint, logs to Loki's, and traces to Tempo. On EKS and AKS the kubelet's
+certificate is not signed by the cluster's CA, so `kubeletstats` needs `insecure_skip_verify`.
+
+### Prometheus
+
+- **OTLP ingestion on** (`--web.enable-otlp-receiver`, or `enableOTLPReceiver` with the Operator).
+- **These resource attributes promoted to labels**, which the queries select on: `service.name`,
+  `service.namespace`, `service.instance.id`, `deployment.environment.name`, `k8s.namespace.name`,
+  `k8s.deployment.name`, `k8s.pod.name`, `k8s.container.name`, `k8s.statefulset.name`, `k8s.hpa.name`,
+  `k8s.node.name`, `k8s.volume.name` and `k8s.container.status.last_terminated_reason`.
+- **An out-of-order window of a few minutes** (`tsdb.out_of_order_time_window`): a batch from the collector can
+  arrive late.
+- **The remote-write receiver on**, for Tempo's metrics generator.
+- **Exemplar storage on**, optionally, so a metric's point opens its trace.
+
+### Loki
+
+Loki 3, with OTLP ingestion and structured metadata allowed. The level and the trace id of each record arrive as
+structured metadata: the logs panels' Log level filter reads the one, and a log line's link to its trace the other.
+
+### Tempo
+
+The metrics generator, with its `service-graphs` and `span-metrics` processors, writing to the same Prometheus. The
+service map reads the first; the Orchestrator's commands and queries panels read the second.
+
+### Grafana
+
+- **Data sources** for Prometheus, Loki and Tempo, named as you like: each dashboard picks them from the
+  `prometheus`, `loki` and `tempo` variables at its top.
+- **The dashboard sidecar** selecting the label `grafana_dashboard: "1"`, with `grafana_folder` as its folder
+  annotation, so the dashboards land in a Lembos folder.
+- **The dashboards' uids kept** when you import the files by hand: the All platform dashboard links to each service's
+  dashboard by its uid, such as `lembos-orchestrator`.
 
 ## Alerts
 
@@ -631,7 +706,7 @@ Every number is a value in `prometheusRules`, with the reason for its default be
 alert can be turned off on its own. Every alert is labelled with its `severity` and the release's `namespace`, because
 the Operator hands an AlertmanagerConfig only the alerts labelled with its own namespace. Each carries a summary of
 what is wrong and a description of what to look at first. They need the dashboards' pipeline
-([Grafana dashboards](#grafana-dashboards)), and Temporal's own server metrics for the queues.
+([Your own observability stack](#your-own-observability-stack)), and Temporal's own server metrics for the queues.
 
 **Work waiting reads "no Worker" from the server's side**, because Temporal's server counts no pollers per queue: it
 fires for a queue that has handed out nothing for as long as its oldest task has waited. A burst the autoscaler is

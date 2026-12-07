@@ -92,6 +92,381 @@
   "panels": [
     {
       "type": "row",
+      "id": 19,
+      "title": "At a glance",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Requests / s",
+      "description": "Calls Temporal's frontend answers, every operation.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(rate(service_requests_total{job=\"temporal\", namespace=~\"$namespace\"}[$__rate_interval])) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 20,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Errors",
+      "description": "The share of the frontend's calls that failed. Two answers are left out, as they are expected: a cancelled call, and a start of a workflow or schedule that already exists, which is how the platform's starts stay safe to repeat.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(sum(rate(service_error_with_type_total{job=\"temporal\", namespace=~\"$namespace\", error_type!~\"serviceerror_(Canceled|WorkflowExecutionAlreadyStarted)\"}[$__rate_interval])) or vector(0)) / sum(rate(service_requests_total{job=\"temporal\", namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 21,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Latency p95",
+      "description": "How long the slowest twentieth of the frontend's calls take. Long polls are left out: the Poll operations, and the Nexus endpoint and task queue lookups that wait minutes for a change.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(service_latency_bucket{job=\"temporal\", namespace=~\"$namespace\", operation!~\"Poll.*|ListNexusEndpoints|GetTaskQueueUserData\"}[$__rate_interval])))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 22,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Work waiting",
+      "description": "Tasks on the platform's queues that no worker has taken yet.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(approximate_backlog_count{job=\"temporal\", namespace=~\"$namespace\", taskqueue!~\"temporal_sys.*\"}) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 23,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Longest wait",
+      "description": "How long the oldest task on any of the platform's queues has waited.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "max(approximate_backlog_age_seconds{job=\"temporal\", namespace=~\"$namespace\", taskqueue!~\"temporal_sys.*\"}) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 300
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 24,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Workflows failed (1h)",
+      "description": "Workflows that failed in the last hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(increase(workflow_failed_total{job=\"temporal\", namespace=~\"$namespace\"}[1h])) or vector(0)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "id": 25,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      }
+    },
+    {
+      "type": "row",
       "id": 1,
       "title": "Frontend",
       "collapsed": false,
@@ -99,7 +474,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 0
+        "y": 5
       },
       "panels": []
     },
@@ -154,7 +529,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 1
+        "y": 6
       }
     },
     {
@@ -204,13 +579,13 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 1
+        "y": 6
       }
     },
     {
       "type": "timeseries",
       "title": "Latency p95 by operation",
-      "description": "95th percentile, long polls excluded — they wait by design.",
+      "description": "The 95th percentile of each frontend operation. Long polls are left out, because they wait by design: the Poll operations, and the Nexus endpoint and task queue lookups that wait minutes for a change.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -222,7 +597,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(service_latency_bucket{job=\"temporal\", namespace=~\"$namespace\", operation!~\"Poll.*\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(service_latency_bucket{job=\"temporal\", namespace=~\"$namespace\", operation!~\"Poll.*|ListNexusEndpoints|GetTaskQueueUserData\"}[$__rate_interval])))",
           "legendFormat": "{{operation}}"
         }
       ],
@@ -254,7 +629,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 1
+        "y": 6
       }
     },
     {
@@ -266,7 +641,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 9
+        "y": 14
       },
       "panels": []
     },
@@ -357,7 +732,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 10
+        "y": 15
       }
     },
     {
@@ -407,7 +782,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 10
+        "y": 15
       }
     },
     {
@@ -419,7 +794,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 18
+        "y": 23
       },
       "panels": []
     },
@@ -470,7 +845,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 19
+        "y": 24
       }
     },
     {
@@ -520,7 +895,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 19
+        "y": 24
       }
     },
     {
@@ -570,7 +945,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 19
+        "y": 24
       }
     },
     {
@@ -582,7 +957,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 27
+        "y": 32
       },
       "panels": []
     },
@@ -633,7 +1008,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 28
+        "y": 33
       }
     },
     {
@@ -683,7 +1058,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 28
+        "y": 33
       }
     },
     {
@@ -751,7 +1126,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 28
+        "y": 33
       }
     },
     {
@@ -763,7 +1138,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 36
+        "y": 41
       },
       "panels": []
     },
@@ -814,7 +1189,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 37
+        "y": 42
       }
     },
     {
@@ -864,7 +1239,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 37
+        "y": 42
       }
     }
   ]

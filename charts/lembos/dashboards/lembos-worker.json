@@ -49,6 +49,40 @@
         "current": {},
         "options": [],
         "regex": ""
+      },
+      {
+        "name": "level",
+        "label": "Log level",
+        "type": "custom",
+        "query": "Critical,Error,Warning,Information,Debug",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "hide": 0,
+        "current": {
+          "selected": true,
+          "text": [
+            "Error",
+            "Warning"
+          ],
+          "value": [
+            "Error",
+            "Warning"
+          ]
+        },
+        "options": []
+      },
+      {
+        "name": "search",
+        "label": "Log search",
+        "type": "textbox",
+        "query": "",
+        "hide": 0,
+        "current": {
+          "value": "",
+          "text": ""
+        },
+        "options": []
       }
     ]
   },
@@ -1271,7 +1305,8 @@
             "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": true
-          }
+          },
+          "noValue": "No restarts"
         },
         "overrides": []
       },
@@ -1359,8 +1394,8 @@
     },
     {
       "type": "logs",
-      "title": "Errors and warnings",
-      "description": "The Worker's errors and warnings, newest first.",
+      "title": "Logs",
+      "description": "The service's log records, newest first, filtered by the Log level and Log search choices at the top. Search ignores case.",
       "datasource": {
         "type": "loki",
         "uid": "${loki}"
@@ -1372,7 +1407,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "{service_namespace=\"lembos\", service_name=\"worker\"} | severity_text=~\"Error|Warning|Critical\"",
+          "expr": "{service_namespace=\"lembos\", service_name=\"worker\"} | severity_text=~\"$level\" |~ \"(?i)${search:regex}\"",
           "legendFormat": "",
           "queryType": "range"
         }

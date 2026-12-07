@@ -49,6 +49,38 @@
         "current": {},
         "options": [],
         "regex": ""
+      },
+      {
+        "name": "level",
+        "label": "Log level",
+        "type": "custom",
+        "query": "Critical,Error,Warning,Information,Debug",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "hide": 0,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
+      },
+      {
+        "name": "search",
+        "label": "Log search",
+        "type": "textbox",
+        "query": "",
+        "hide": 0,
+        "current": {
+          "value": "",
+          "text": ""
+        },
+        "options": []
       }
     ]
   },
@@ -704,7 +736,9 @@
             "lineWidth": 1,
             "fillOpacity": 10,
             "showPoints": "never",
-            "spanNulls": true
+            "spanNulls": true,
+            "axisSoftMin": 0,
+            "axisSoftMax": 0.05
           },
           "min": 0,
           "softMax": 0.05
@@ -1255,7 +1289,7 @@
     {
       "type": "row",
       "id": 26,
-      "title": "Temporal",
+      "title": "Temporal dependency",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -1376,7 +1410,7 @@
     {
       "type": "row",
       "id": 29,
-      "title": "Database",
+      "title": "Database dependency",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -1557,7 +1591,7 @@
     {
       "type": "row",
       "id": 33,
-      "title": "Calls out",
+      "title": "Identity dependency",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -1569,8 +1603,8 @@
     },
     {
       "type": "timeseries",
-      "title": "Calls by destination",
-      "description": "Calls the Orchestrator makes, per second, by destination: Identity, and the clouds' APIs through it.",
+      "title": "Calls",
+      "description": "The Orchestrator's calls to Identity, per second: tokens, and checks of the tokens it is handed.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1582,7 +1616,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (server_address) (rate(http_client_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"orchestrator\",server_address!~\"otel-.*\"}[$__rate_interval]))",
+          "expr": "sum by (server_address) (rate(http_client_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"orchestrator\",server_address=~\"lembos-identity.*|identity[.].*\"}[$__rate_interval]))",
           "legendFormat": "{{server_address}}"
         }
       ],
@@ -1624,7 +1658,7 @@
     {
       "type": "timeseries",
       "title": "Call duration (p95)",
-      "description": "How long each destination takes to answer.",
+      "description": "How long the calls take to be answered.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1636,7 +1670,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, server_address) (rate(http_client_request_duration_seconds_bucket{service_namespace=\"lembos\",service_name=\"orchestrator\",server_address!~\"otel-.*\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, server_address) (rate(http_client_request_duration_seconds_bucket{service_namespace=\"lembos\",service_name=\"orchestrator\",server_address=~\"lembos-identity.*|identity[.].*\"}[$__rate_interval])))",
           "legendFormat": "{{server_address}}"
         }
       ],
@@ -1674,7 +1708,7 @@
     {
       "type": "timeseries",
       "title": "Failed calls",
-      "description": "Calls that got no answer, or an error status, by destination and why. A 404 is left out: it is how a store says an object does not exist yet.",
+      "description": "Calls that got no answer, or an error status, by why. A 404 is left out: it is how a store says an object does not exist yet.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1686,7 +1720,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "sum by (server_address, error_type) (rate(http_client_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"orchestrator\",server_address!~\"otel-.*\",error_type!=\"\",error_type!=\"404\"}[$__rate_interval]))",
+          "expr": "sum by (server_address, error_type) (rate(http_client_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"orchestrator\",server_address=~\"lembos-identity.*|identity[.].*\",error_type!=\"\",error_type!=\"404\"}[$__rate_interval]))",
           "legendFormat": "{{server_address}} {{error_type}}"
         }
       ],
@@ -1728,13 +1762,184 @@
     {
       "type": "row",
       "id": 37,
-      "title": "Pods",
+      "title": "Other dependencies",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 77
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Calls",
+      "description": "Every other call the Orchestrator makes, per second, by destination: object storage, for transcripts and Terraform state.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (server_address) (rate(http_client_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"orchestrator\",server_address!~\"otel-.*|lembos-identity.*|identity[.].*\"}[$__rate_interval]))",
+          "legendFormat": "{{server_address}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 40,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 38,
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 78
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Call duration (p95)",
+      "description": "How long the calls take to be answered.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, server_address) (rate(http_client_request_duration_seconds_bucket{service_namespace=\"lembos\",service_name=\"orchestrator\",server_address!~\"otel-.*|lembos-identity.*|identity[.].*\"}[$__rate_interval])))",
+          "legendFormat": "{{server_address}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 39,
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 78
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Failed calls",
+      "description": "Calls that got no answer, or an error status, by why. A 404 is left out: it is how a store says an object does not exist yet.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (server_address, error_type) (rate(http_client_request_duration_seconds_count{service_namespace=\"lembos\",service_name=\"orchestrator\",server_address!~\"otel-.*|lembos-identity.*|identity[.].*\",error_type!=\"\",error_type!=\"404\"}[$__rate_interval]))",
+          "legendFormat": "{{server_address}} {{error_type}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 40,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 40,
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 78
+      }
+    },
+    {
+      "type": "row",
+      "id": 41,
+      "title": "Pods",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 86
       },
       "panels": []
     },
@@ -1780,12 +1985,12 @@
           "sort": "desc"
         }
       },
-      "id": 38,
+      "id": 42,
       "gridPos": {
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 78
+        "y": 87
       }
     },
     {
@@ -1869,12 +2074,63 @@
           "sort": "desc"
         }
       },
-      "id": 39,
+      "id": 43,
       "gridPos": {
         "h": 8,
         "w": 6,
         "x": 6,
-        "y": 78
+        "y": 87
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Restarts, by last cause",
+      "description": "Restarts since each pod started, and what each container's last run ended as. OOMKilled means its memory limit is too small; Error, that it crashed.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "max by (k8s_pod_name, k8s_container_status_last_terminated_reason) (k8s_container_restarts{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-orchestrator\"}) > 0",
+          "legendFormat": "{{k8s_pod_name}} ({{k8s_container_status_last_terminated_reason}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "noValue": "No restarts"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 44,
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 87
       }
     },
     {
@@ -1919,24 +2175,24 @@
           "sort": "desc"
         }
       },
-      "id": 40,
+      "id": 45,
       "gridPos": {
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 78
+        "y": 87
       }
     },
     {
       "type": "row",
-      "id": 41,
+      "id": 46,
       "title": "Runtime",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 86
+        "y": 95
       },
       "panels": []
     },
@@ -1986,12 +2242,12 @@
           "sort": "desc"
         }
       },
-      "id": 42,
+      "id": 47,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 87
+        "y": 96
       }
     },
     {
@@ -2045,12 +2301,12 @@
           "sort": "desc"
         }
       },
-      "id": 43,
+      "id": 48,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 87
+        "y": 96
       }
     },
     {
@@ -2095,31 +2351,31 @@
           "sort": "desc"
         }
       },
-      "id": 44,
+      "id": 49,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 87
+        "y": 96
       }
     },
     {
       "type": "row",
-      "id": 45,
+      "id": 50,
       "title": "Logs and traces",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 95
+        "y": 104
       },
       "panels": []
     },
     {
       "type": "logs",
       "title": "Logs",
-      "description": "Every record from the service, newest first.",
+      "description": "The service's log records, newest first, filtered by the Log level and Log search choices at the top. Search ignores case.",
       "datasource": {
         "type": "loki",
         "uid": "${loki}"
@@ -2131,7 +2387,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "{service_namespace=\"lembos\", service_name=\"orchestrator\"}",
+          "expr": "{service_namespace=\"lembos\", service_name=\"orchestrator\"} | severity_text=~\"$level\" |~ \"(?i)${search:regex}\"",
           "legendFormat": "",
           "queryType": "range"
         }
@@ -2143,12 +2399,12 @@
         "sortOrder": "Descending",
         "dedupStrategy": "none"
       },
-      "id": 46,
+      "id": 51,
       "gridPos": {
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 114
+        "y": 105
       }
     },
     {
@@ -2179,12 +2435,12 @@
       "options": {
         "showHeader": true
       },
-      "id": 47,
+      "id": 52,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 124
+        "y": 115
       }
     },
     {
@@ -2215,62 +2471,12 @@
       "options": {
         "showHeader": true
       },
-      "id": 48,
+      "id": 53,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 124
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Restarts, by last cause",
-      "description": "Restarts since each pod started, and what each container's last run ended as. OOMKilled means its memory limit is too small; Error, that it crashed.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${prometheus}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${prometheus}"
-          },
-          "expr": "max by (k8s_pod_name, k8s_container_status_last_terminated_reason) (k8s_container_restarts{k8s_namespace_name=\"lembos\",k8s_deployment_name=\"lembos-orchestrator\"}) > 0",
-          "legendFormat": "{{k8s_pod_name}} ({{k8s_container_status_last_terminated_reason}})"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": true
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 49,
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 12,
-        "y": 96
+        "y": 115
       }
     }
   ]

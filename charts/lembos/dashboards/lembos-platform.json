@@ -1585,7 +1585,8 @@
             "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": true
-          }
+          },
+          "noValue": "No restarts"
         },
         "overrides": []
       },
