@@ -8,6 +8,16 @@ output "admin_password" {
   value       = "kubectl --context ${module.lembos.cluster_name} -n ${local.namespace} get secret ${local.release}-secrets -o jsonpath='{.data.identity-admin-password}' | base64 -d"
 }
 
+output "grafana_url" {
+  description = "Grafana, with the platform's dashboards, when var.observability installed it."
+  value       = var.observability ? local.grafana_url : null
+}
+
+output "grafana_password" {
+  description = "How to read the password of Grafana's admin user, which its chart generated. Run get_credentials first."
+  value       = var.observability ? "kubectl --context ${module.lembos.cluster_name} -n observability get secret prometheus-grafana -o jsonpath='{.data.admin-password}' | base64 -d" : null
+}
+
 output "ingress_ip" {
   description = "The address *.<domain> points at."
   value       = module.lembos.ingress_ip

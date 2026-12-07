@@ -80,6 +80,16 @@ variable "mail_password" {
   sensitive   = true
 }
 
+variable "observability" {
+  description = <<-EOT
+    A small observability stack in the cluster, which the platform reports to: two OpenTelemetry collectors,
+    Prometheus with the chart's alerts, Loki, Tempo, and Grafana with the chart's dashboards at grafana.<domain>. False
+    installs none, for an install that sends its telemetry to a stack of its own through the chart's global.otel.
+  EOT
+  type        = bool
+  default     = false
+}
+
 variable "values_file" {
   description = "Your own chart values, applied last. Start from values.example.yaml."
   type        = string

@@ -25,6 +25,9 @@ postgresql = {
 # TRIAL (the Northwind sample on Floci): the Worker's role builds the sample's landing zones.
 worker_policy_arns = ["arn:aws:iam::aws:policy/AdministratorAccess"]
 
+# Where the platform reports to, as a team trying it out would want: Grafana at grafana.dev.localhost:4433.
+observability = true
+
 # The app host's MailPit, which asks for no login.
 mail = {
   url          = "smtp://mailpit:1025"

@@ -593,8 +593,8 @@ They read what an OpenTelemetry pipeline produces when the services export to it
 | Logs    | Loki 3      | OTLP ingestion, so `service_name` is a label and severity and `trace_id` are structured metadata                                                                                               |
 | Traces  | Tempo       | Its metrics generator writing the service graph and span metrics to the same Prometheus                                                                                                        |
 
-The getting-started app host runs exactly that pipeline; its `observability/` folder is a working configuration to
-copy.
+The AWS install example installs exactly that pipeline in the cluster when `observability` is on, and the lab runs it:
+[its `addons.tf`](../../terraform/aws/examples/install/addons.tf) is a working configuration to copy.
 
 ## Alerts
 
@@ -691,12 +691,14 @@ chart is set for the emulator.
 | Identity      | `https://identity.dev.localhost:4433`             |
 | GraphQL       | `https://orchestrator.dev.localhost:4433/graphql` |
 | Temporal UI   | `https://temporal.dev.localhost:4433`             |
+| Grafana       | `https://grafana.dev.localhost:4433`              |
 | Floci console | `http://localhost:4500`                           |
 | MailPit       | the `mailpit` resource in the dashboard           |
 
 Sign in as `admin@dev.localhost`, with the `admin-password` parameter: reveal it in the dashboard. The lab's values turn
 off the rule that an administrator needs an authenticator app as well; a production install keeps it, and its first
-sign-in goes to setting one up.
+sign-in goes to setting one up. Grafana's user is `admin`, its password `lembos-grafana-password` once `lab-env.sh` is
+sourced. Its home is the Lembos — Platform dashboard.
 
 To look inside the cluster:
 

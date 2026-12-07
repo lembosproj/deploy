@@ -6,7 +6,8 @@
 #   access.tf        the roles the Worker's identity holds, for AzureAmbient targets
 #   secrets.tf       the release's namespace and the Secrets it reads: PostgreSQL, Redis, the mail relay
 #   certificates.tf  cert-manager and a Let's Encrypt ClusterIssuer
-#   addons.tf        Traefik on the module's ingress address, and KEDA for the Worker's scaler
+#   addons.tf        Traefik on the module's ingress address, KEDA for the Worker's scaler, and with observability the
+#                    collectors, Prometheus, Loki, Tempo and Grafana
 #   dns.tf           the hosts' DNS record in Cloudflare, when a zone is given
 #   lembos.tf        the chart, with the module's values, this example's, then yours (values.yaml)
 

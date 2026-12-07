@@ -332,3 +332,55 @@ run "the_cluster_is_reached_with_a_fresh_token" {
     error_message = "get_credentials names the module's region and cluster."
   }
 }
+
+# ── Observability ──
+
+run "no_stack_unless_asked_for" {
+  command = plan
+
+  assert {
+    condition     = length(helm_release.prometheus) + length(helm_release.loki) + length(helm_release.tempo) + length(helm_release.otel_gateway) + length(helm_release.otel_node) == 0
+    error_message = "A real account installs no stack by default."
+  }
+
+  assert {
+    condition     = output.grafana_url == null
+    error_message = "No Grafana is named when none is installed."
+  }
+}
+
+# Why: a chart that exports nowhere, or a PrometheusRule nobody selects, leaves Grafana up and empty, with no alert
+# ever firing, and nothing says so.
+run "the_stack_is_what_the_chart_reports_to" {
+  command = plan
+
+  variables {
+    observability = true
+    https_port    = 9433
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.lembos.values[2]).global.otel.endpoint == "http://otel-gateway.observability:4317"
+    error_message = "The services export to the gateway collector."
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.lembos.values[2]).prometheusRules.enabled && yamldecode(helm_release.lembos.values[2]).grafanaDashboards.enabled
+    error_message = "The chart's alerts and dashboards are installed."
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.prometheus[0].values[0]).prometheus.prometheusSpec.ruleSelectorNilUsesHelmValues == false
+    error_message = "Prometheus evaluates rules with no release label, as the chart's are."
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.otel_gateway[0].values[0]).config.receivers.prometheus.config.scrape_configs[0].static_configs[0].targets[0] == "lembos-temporal-metrics.lembos:8000"
+    error_message = "The gateway scrapes Temporal's metrics Service, as job temporal, which the alerts select on."
+  }
+
+  assert {
+    condition     = output.grafana_url == "https://grafana.lembos.example.com:9433"
+    error_message = "Grafana answers under the domain, on its port."
+  }
+}

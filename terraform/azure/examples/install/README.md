@@ -9,21 +9,22 @@ fits a subscription with 4 vCPUs in the region, such as a trial. It costs about 
 
 ## What it makes
 
-| File              | What it makes                                                                                     |
-|-------------------|---------------------------------------------------------------------------------------------------|
-| `main.tf`         | The module: the network, AKS, PostgreSQL with the services' databases, Redis, storage, identities |
-| `kubernetes.tf`   | The Kubernetes and Helm providers, connected with the credentials the module outputs              |
-| `access.tf`       | The roles in `worker_roles` for the Worker's identity, which `AzureAmbient` credentials run as    |
-| `secrets.tf`      | The `lembos` namespace, and Secrets for PostgreSQL, Redis and the mail relay                      |
-| `certificates.tf` | cert-manager, and a Let's Encrypt `ClusterIssuer` that answers through Traefik                    |
-| `addons.tf`       | Traefik on the module's fixed ingress address, and KEDA for the Worker's scaler                   |
-| `dns.tf`          | `*.<domain>` pointed at the ingress address, when `cloudflare` names a zone                       |
-| `lembos.tf`       | The Lembos chart                                                                                  |
+| File              | What it makes                                                                                                                           |
+|-------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
+| `main.tf`         | The module: the network, AKS, PostgreSQL with the services' databases, Redis, storage, identities                                       |
+| `kubernetes.tf`   | The Kubernetes and Helm providers, connected with the credentials the module outputs                                                    |
+| `access.tf`       | The roles in `worker_roles` for the Worker's identity, which `AzureAmbient` credentials run as                                          |
+| `secrets.tf`      | The `lembos` namespace, and Secrets for PostgreSQL, Redis and the mail relay                                                            |
+| `certificates.tf` | cert-manager, and a Let's Encrypt `ClusterIssuer` that answers through Traefik                                                          |
+| `addons.tf`       | Traefik on the module's fixed ingress address, KEDA for the Worker's scaler, and with `observability` the stack the platform reports to |
+| `dns.tf`          | `*.<domain>` pointed at the ingress address, when `cloudflare` names a zone                                                             |
+| `lembos.tf`       | The Lembos chart                                                                                                                        |
 
 The chart gets three sets of values. A later set wins where two set the same thing:
 
 1. The module's `chart_values`: PostgreSQL, Redis, transcripts, the identities.
-2. This example's: the domain, the issuer, the mail relay, the network policy for Traefik and KEDA.
+2. This example's: the domain, the issuer, the mail relay, the network policy for Traefik and KEDA, and with
+   `observability` where the services send their telemetry, the dashboards and the alerts.
 3. Yours, in `values.yaml`: user management, the first administrator, sample data, anything else.
 
 ## Before you start
@@ -108,6 +109,31 @@ authenticator app, because an installation outside Development requires one for 
 
 `get_credentials` adds the cluster to your kubeconfig as a context named after it, which kubectl and helm use from then
 on. Terraform does not need it: its providers connect with the credentials the module outputs.
+
+## Observability
+
+`observability = true` installs a small stack in the cluster, which the platform reports to:
+
+| Release        | What it is                                                                                                     |
+|----------------|----------------------------------------------------------------------------------------------------------------|
+| `otel-gateway` | The OpenTelemetry collector every service exports to; it also reads the cluster's state and Temporal's metrics |
+| `otel-node`    | A collector on each node, for the kubelet's CPU and memory figures per pod                                     |
+| `prometheus`   | kube-prometheus-stack: Prometheus, which evaluates the chart's alerts, its Operator, and Grafana               |
+| `loki`         | Logs, in one process                                                                                           |
+| `tempo`        | Traces, in one process, with the service graph written to Prometheus                                           |
+
+Each store keeps a week on a volume of its own. Grafana answers at `grafana.<domain>`, with the chart's dashboards in
+its Lembos folder; it is `admin`, with a password its chart generated:
+
+```shell
+terraform output grafana_url
+eval "$(terraform output -raw grafana_password)"
+```
+
+There is no Alertmanager: the alerts show in Grafana and Prometheus, and where they are sent is yours to choose. A
+team that already runs a stack leaves `observability` off and points the chart's `global.otel` at its own collector,
+with `grafanaDashboards` and `prometheusRules` turned on where its Grafana and Prometheus Operator look (the chart
+README's [Grafana dashboards](../../../../charts/lembos/README.md#grafana-dashboards)).
 
 ## The Azure sample
 

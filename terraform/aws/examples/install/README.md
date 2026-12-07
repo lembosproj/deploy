@@ -10,21 +10,22 @@ Valkey, and nodes that EKS Auto Mode sizes to the pods.
 
 ## What it makes
 
-| File              | What it makes                                                                                          |
-|-------------------|--------------------------------------------------------------------------------------------------------|
-| `main.tf`         | The module: the network, EKS in Auto Mode, PostgreSQL, Valkey, the buckets, the IAM roles              |
-| `kubernetes.tf`   | The Kubernetes and Helm providers, connected with what the module outputs and a token from the AWS CLI |
-| `secrets.tf`      | The `lembos` namespace, and Secrets for PostgreSQL, Redis, the database CA and the mail relay          |
-| `databases.tf`    | The services' two databases, made by a Job in the cluster, inside the VPC                              |
-| `certificates.tf` | cert-manager and a Let's Encrypt `ClusterIssuer`, or the certificate you give Traefik instead          |
-| `addons.tf`       | Traefik behind the load balancer Auto Mode makes for it, KEDA, and the default StorageClass            |
-| `dns.tf`          | `*.<domain>` pointed at Traefik's load balancer in Route 53, when a zone is given                      |
-| `lembos.tf`       | The Lembos chart                                                                                       |
+| File              | What it makes                                                                                                                                       |
+|-------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
+| `main.tf`         | The module: the network, EKS in Auto Mode, PostgreSQL, Valkey, the buckets, the IAM roles                                                           |
+| `kubernetes.tf`   | The Kubernetes and Helm providers, connected with what the module outputs and a token from the AWS CLI                                              |
+| `secrets.tf`      | The `lembos` namespace, and Secrets for PostgreSQL, Redis, the database CA and the mail relay                                                       |
+| `databases.tf`    | The services' two databases, made by a Job in the cluster, inside the VPC                                                                           |
+| `certificates.tf` | cert-manager and a Let's Encrypt `ClusterIssuer`, or the certificate you give Traefik instead                                                       |
+| `addons.tf`       | Traefik behind the load balancer Auto Mode makes for it, KEDA, the default StorageClass, and with `observability` the stack the platform reports to |
+| `dns.tf`          | `*.<domain>` pointed at Traefik's load balancer in Route 53, when a zone is given                                                                   |
+| `lembos.tf`       | The Lembos chart                                                                                                                                    |
 
 The chart gets three sets of values. A later set wins where two set the same thing:
 
 1. The module's `chart_values`: PostgreSQL, Redis, transcripts, the IRSA roles.
-2. This example's: the domain and its port, the issuer, the mail relay, the network policy for Traefik and KEDA.
+2. This example's: the domain and its port, the issuer, the mail relay, the network policy for Traefik and KEDA, and
+   with `observability` where the services send their telemetry, the dashboards and the alerts.
 3. Yours, in `values.yaml`: user management, the first administrator, sample data, anything else.
 
 ## Before you start
@@ -102,6 +103,31 @@ certificate = {
 On another port than 443, set `https_port`: Traefik answers on it, and the chart puts it in every origin it derives.
 Plain HTTP answers on `http_port`, 80, only to redirect to HTTPS and to let Let's Encrypt's challenge through. With a
 certificate of your own, `http_port = null` opens no plain HTTP port.
+
+## Observability
+
+`observability = true` installs a small stack in the cluster, which the platform reports to:
+
+| Release        | What it is                                                                                                     |
+|----------------|----------------------------------------------------------------------------------------------------------------|
+| `otel-gateway` | The OpenTelemetry collector every service exports to; it also reads the cluster's state and Temporal's metrics |
+| `otel-node`    | A collector on each node, for the kubelet's CPU and memory figures per pod                                     |
+| `prometheus`   | kube-prometheus-stack: Prometheus, which evaluates the chart's alerts, its Operator, and Grafana               |
+| `loki`         | Logs, in one process                                                                                           |
+| `tempo`        | Traces, in one process, with the service graph written to Prometheus                                           |
+
+Each store keeps a week on a volume of its own. Grafana answers at `grafana.<domain>`, with the chart's dashboards in
+its Lembos folder; it is `admin`, with a password its chart generated:
+
+```shell
+terraform output grafana_url
+eval "$(terraform output -raw grafana_password)"
+```
+
+There is no Alertmanager: the alerts show in Grafana and Prometheus, and where they are sent is yours to choose. A
+team that already runs a stack leaves `observability` off and points the chart's `global.otel` at its own collector,
+with `grafanaDashboards` and `prometheusRules` turned on where its Grafana and Prometheus Operator look (the chart
+README's [Grafana dashboards](../../../../charts/lembos/README.md#grafana-dashboards)).
 
 ## Change and remove
 

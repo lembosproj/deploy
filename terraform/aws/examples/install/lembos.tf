@@ -2,7 +2,7 @@
 #
 #   1. the module's chart_values: PostgreSQL, Redis, transcripts, the IRSA roles, forwarded headers
 #   2. this example's: the domain and its port, the issuer, the mail relay and its Secret, Traefik's and KEDA's
-#      network policy, the Worker's scaler
+#      network policy, the Worker's scaler, and with var.observability the collector, dashboards and alerts
 #   3. yours, var.values_file: user management, the administrator, sample data, the Temporal UI, anything else
 
 locals {
@@ -92,13 +92,15 @@ resource "helm_release" "lembos" {
   values = compact([
     module.lembos.chart_values,
     yamlencode(local.install_values),
+    var.observability ? yamlencode(local.observability_values) : null,
     file(local.values_file),
     local.local_chart_checksum == null ? null : yamlencode({ localChartChecksum = local.local_chart_checksum }),
   ])
 
   # Everything the module makes; the Secrets it names; the databases the services wait for; the issuer its ingresses
   # name, or the certificate Traefik serves, and the controller that serves them; the StorageClass its claims use;
-  # and the ScaledObject's CRD, which the chart refuses to render without.
+  # the ScaledObject's CRD, which the chart refuses to render without; and with var.observability, the PrometheusRule's
+  # CRD and the collector its services export to.
   depends_on = [
     module.lembos,
     kubernetes_secret_v1.postgresql,
@@ -111,5 +113,7 @@ resource "helm_release" "lembos" {
     helm_release.traefik,
     helm_release.keda,
     kubernetes_storage_class_v1.default,
+    helm_release.prometheus,
+    helm_release.otel_gateway,
   ]
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The chart's alerts against the quickstart, each provoked and watched until it fires, then repaired and watched until
-# it clears — so an alert that never fires, or never stops, is found here rather than in an outage. The quickstart's
-# Prometheus evaluates the chart's own rules (the app host's prometheus-rules resource), with the chart's defaults:
-# each wait is as long as a threshold, its `for`, and the condition taking effect make it.
+# it clears — so an alert that never fires, or never stops, is found here rather than in an outage. The lab's Prometheus,
+# in the cluster's observability namespace, evaluates the chart's own rules with the chart's defaults: each wait is as
+# long as a threshold, its `for`, and the condition taking effect make it.
 #
 #   scripts/test-alerts.sh                          every alert, one after another — about three hours
 #   scripts/test-alerts.sh pods-restarting ...      the ones named
@@ -16,8 +16,8 @@ set -uo pipefail
 source scripts/lab-env.sh
 k() { kubectl --namespace lembos "$@"; }
 
-prometheus="$(docker ps --format '{{.Names}}' | grep -E '^prometheus-' | head -1)"
-[[ -n "$prometheus" ]] || { echo "The quickstart is not running: aspire start, from the repository root."; exit 1; }
+kubectl --namespace observability get service prometheus-prometheus >/dev/null 2>&1 ||
+  { echo "The lab's Prometheus is not running: aspire start, from the repository root."; exit 1; }
 failures=0
 
 say() { echo "$(date +%H:%M:%S)  $*"; }
@@ -32,7 +32,7 @@ run() {
 
 # The firing alerts named $1, one line each: the label that tells them apart, and the summary.
 firing() {
-  docker exec "$prometheus" wget -qO- http://localhost:9090/api/v1/alerts \
+  kubectl get --raw /api/v1/namespaces/observability/services/prometheus-prometheus:9090/proxy/api/v1/alerts \
     | jq -r --arg name "$1" '.data.alerts[] | select(.labels.alertname == $name and .state == "firing")
         | "\(.labels.service_name // .labels.taskqueue // .labels.outcome // .labels.k8s_deployment_name): \(.annotations.summary)"'
 }
@@ -57,16 +57,13 @@ temporal() { k exec deploy/lembos-temporal -- temporal "$@"; }
 
 # ── The scenarios ──
 
-# The Worker's queues with nothing polling them: the Worker scaled to zero, its autoscaler put aside for the length
-# of it. The next liveness sweep waits on `execution`, and so does any work started meanwhile.
+# The Worker's queues with nothing polling them: the Worker held at zero by pausing its KEDA scaler there. The next
+# liveness sweep waits on `execution`, and so does any work started meanwhile.
 work-waiting() {
-  local autoscaler; autoscaler="$(k get hpa lembos-worker -o json | jq 'del(.metadata.resourceVersion, .metadata.uid, .metadata.creationTimestamp, .metadata.managedFields, .status)')"
-  run k delete hpa lembos-worker
-  run k scale deploy/lembos-worker --replicas=0
+  run k annotate scaledobject lembos-worker autoscaling.keda.sh/paused-replicas=0 --overwrite
   say "the Worker is scaled to zero — check a connection from the Portal to see it wait too"
   await LembosWorkWaiting fires 30
-  run k scale deploy/lembos-worker --replicas=1
-  run k apply -f - <<< "$autoscaler"
+  run k annotate scaledobject lembos-worker autoscaling.keda.sh/paused-replicas-
   await LembosWorkWaiting clears 15
 }
 

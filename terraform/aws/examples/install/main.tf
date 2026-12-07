@@ -6,7 +6,8 @@
 #   secrets.tf       the release's namespace and the Secrets it reads: PostgreSQL, Redis, the CA, the mail relay
 #   databases.tf     the services' two databases, made from inside the VPC
 #   certificates.tf  cert-manager and a Let's Encrypt ClusterIssuer, unless a certificate is given
-#   addons.tf        Traefik behind the load balancer EKS makes for it, KEDA, and the default StorageClass
+#   addons.tf        Traefik behind the load balancer EKS makes for it, KEDA, the default StorageClass, and with
+#                    observability the collectors, Prometheus, Loki, Tempo and Grafana
 #   dns.tf           *.<domain> pointed at that load balancer, in Route 53
 #   lembos.tf        the chart, with the module's values, this example's, then yours (values.yaml)
 

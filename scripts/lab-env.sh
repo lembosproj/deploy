@@ -21,6 +21,12 @@ unset _lab_root _lab_cluster _lab_port
 
 alias k='kubectl --namespace lembos'
 
+# Grafana's admin user, whose password its chart generated.
+lembos-grafana-password() {
+    kubectl --namespace observability get secret prometheus-grafana -o jsonpath='{.data.admin-password}' | base64 -d
+    echo
+}
+
 lembos-admin-password() {
     kubectl --namespace lembos get secret lembos-secrets -o jsonpath='{.data.identity-admin-password}' | base64 -d
     echo

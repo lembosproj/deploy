@@ -56,6 +56,12 @@ var floci = builder.AddFlociAws("floci-aws", 4566, defaultRegion: region)
     // The load balancer in front of Traefik. Not proxied: the browser and the services must use the same origin.
     .WithEndpoint(port: ingressHttps, targetPort: ingressHttps, name: "ingress-https", scheme: "tcp", isProxied: false)
     .WithEndpoint(port: servicesHttp, targetPort: 80, name: "services-http", scheme: "http", isProxied: false)
+    // The platform's addresses, on the resource that keeps running: the install exits once it has applied.
+    .WithUrl($"https://portal.{published}", "Portal")
+    .WithUrl($"https://identity.{published}", "Identity")
+    .WithUrl($"https://orchestrator.{published}/graphql", "GraphQL")
+    .WithUrl($"https://temporal.{published}", "Temporal UI")
+    .WithUrl($"https://grafana.{published}", "Grafana")
     .WithQuickstartRole()
     // The console on a fixed port, so its address stays the same between starts.
     .WithFlociUI(config => config.WithIconName("WebAsset", IconVariant.Regular)
@@ -92,10 +98,6 @@ builder.AddDockerfile("lembos-install", Path.Combine(builder.AppHostDirectory, "
     .WithEntrypoint("sh")
     .WithArgs("/settings/run.sh")
     .WaitFor(floci)
-    .WaitFor(mailpit)
-    .WithUrl($"https://portal.{published}", "Portal")
-    .WithUrl($"https://identity.{published}", "Identity")
-    .WithUrl($"https://orchestrator.{published}/graphql", "GraphQL")
-    .WithUrl($"https://temporal.{published}", "Temporal UI");
+    .WaitFor(mailpit);
 
 builder.Build().Run();

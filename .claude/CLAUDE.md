@@ -21,7 +21,9 @@ directory's** chart, `aspire/Lembos.Deploy.AppHost/lembos-install/terraform.tfva
 `appVersion`, under `*.dev.localhost:4433` with the AppHost's developer certificate. Floci answers AWS's own names
 from its own CA; nothing in the module, the example or the chart is set for it, and the lab keeps it that way: a gap
 is closed in the app host or upstream in Floci. `source scripts/lab-env.sh` points kubectl at the lab's cluster and
-adds `k` (kubectl in `lembos`); the administrator's password is the `admin-password` parameter in the dashboard.
+adds `k` (kubectl in `lembos`); the administrator's password is the `admin-password` parameter in the dashboard. The
+example's `observability` stack runs in the `observability` namespace: Grafana at `grafana.dev.localhost:4433` (`admin`,
+`lembos-grafana-password`), and `scripts/test-alerts.sh` reads its Prometheus through the API server.
 
 `.github/workflows/chart.yml` also renders every values file through `kubeconform -strict`; copy its loop to
 reproduce a failure.
