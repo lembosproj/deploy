@@ -47,28 +47,35 @@ temporal:
   ui:
     ingress:
       enabled: true
+  simple:
+    resources:
+      requests: {cpu: 50m, memory: 256Mi}
+      limits: {memory: 1Gi}
 
-# Small requests: a laptop shares its CPU and memory with Floci and everything it runs.
+# Small requests: a laptop shares its CPU and memory with Floci and everything it runs. The cluster is one real node:
+# a pod that does not fit there makes Floci's Auto Mode add a node that runs nothing, and the pod waits on it forever.
 identity:
   resources:
-    requests: {cpu: 50m, memory: 192Mi}
+    requests: {cpu: 25m, memory: 192Mi}
     limits: {memory: 512Mi}
 
 orchestrator:
   resources:
-    requests: {cpu: 50m, memory: 192Mi}
+    requests: {cpu: 25m, memory: 192Mi}
     limits: {memory: 768Mi}
 
 portal:
   resources:
-    requests: {cpu: 50m, memory: 192Mi}
+    requests: {cpu: 25m, memory: 192Mi}
     limits: {memory: 768Mi}
 
 worker:
-  # One tool step at a time per pod; KEDA scales the Worker from one to three as the example sets it.
+  # One tool step at a time per pod; KEDA scales the Worker from one to two, where the example allows three.
   maxConcurrentSteps: 1
+  autoscaling:
+    maxReplicas: 2
   persistence:
     size: 5Gi
   resources:
-    requests: {cpu: 100m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 256Mi}
     limits: {memory: 1536Mi}
