@@ -21,16 +21,48 @@ permissions:
   contents: read
 
 jobs:
+  # The modules the change touched, each a folder of its own under terraform/. A change to this workflow tests
+  # every module, and so does a push whose base cannot be read.
+  changes:
+    name: What changed
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      modules: ${{ steps.paths.outputs.modules }}
+    steps:
+      # Two commits deep: a pull request is checked out as its merge commit, whose first parent is the base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=HEAD^1
+          if [[ "$EVENT" == push ]]; then
+            base="$BEFORE"
+            git fetch --quiet --depth=1 origin "$base" 2>/dev/null || base=
+          fi
+          if [[ -z "$base" ]] || ! changed="$(git diff --name-only "$base" HEAD)" \
+            || grep -qx '.github/workflows/terraform-ci.yml' <<< "$changed"; then
+            changed="$(find terraform -mindepth 1 -maxdepth 1 -type d -printf 'terraform/%f/\n')"
+          fi
+          modules="$(sed -nE 's#^terraform/([^/]+)/.*#\1#p' <<< "$changed" | sort -u | jq -Rnc '[inputs]')"
+          echo "modules=$modules" | tee -a "$GITHUB_OUTPUT"
+
   module:
     name: ${{ matrix.module }} module and examples (${{ matrix.toolchain.tool }} ${{ matrix.toolchain.version }})
+    needs: changes
+    if: needs.changes.outputs.modules != '[]'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      # Each cloud's module, with the oldest Terraform the modules admit, the newest, and OpenTofu: Lembos runs
-      # blueprints with either.
+      # Each changed cloud's module, with the oldest Terraform the modules admit, the newest, and OpenTofu: Lembos
+      # runs blueprints with either.
       matrix:
-        module: [azure, aws]
+        module: ${{ fromJSON(needs.changes.outputs.modules) }}
         toolchain:
           - {tool: terraform, version: 1.7.5}
           - {tool: terraform, version: 1.17.2}

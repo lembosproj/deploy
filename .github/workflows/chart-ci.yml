@@ -1,7 +1,9 @@
 name: Chart
 
-# Pull requests and main validate the chart and build the app host. A pass on main is what release.yml waits
-# for: it decides from the commits whether there is a chart to publish, and publishes it.
+# Pull requests and main validate the chart and build the app host, each only when what it checks changed. A pass
+# on main is what release.yml waits for: it decides from the commits whether there is a chart to publish, and
+# publishes it. So every push to main runs this workflow, even one that changes neither: a fix to terraform/ is
+# released under the same tag, and a run whose jobs were skipped still passes.
 on:
   pull_request:
     branches:
@@ -9,12 +11,13 @@ on:
     paths:
       - "charts/**"
       - "aspire/**"
-      - "scripts/**"
+      - "scripts/test-refusals.sh"
       - "global.json"
       - "nuget.config"
       - "Directory.Build.props"
       - "Directory.Packages.props"
-      - ".github/workflows/chart.yml"
+      - "Lembos.Deploy.slnx"
+      - ".github/workflows/chart-ci.yml"
       - ".github/workflows/release.yml"
       - "release.config.mjs"
   push:
@@ -25,8 +28,42 @@ permissions:
   contents: read
 
 jobs:
+  # Which of the two jobs the change concerns. The app host's values are rendered with the chart, so they count for
+  # both. A change to this workflow runs both, and so does a push whose base cannot be read.
+  changes:
+    name: What changed
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      chart: ${{ steps.paths.outputs.chart }}
+      apphost: ${{ steps.paths.outputs.apphost }}
+    steps:
+      # Two commits deep: a pull request is checked out as its merge commit, whose first parent is the base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=HEAD^1
+          if [[ "$EVENT" == push ]]; then
+            base="$BEFORE"
+            git fetch --quiet --depth=1 origin "$base" 2>/dev/null || base=
+          fi
+          if [[ -z "$base" ]] || ! changed="$(git diff --name-only "$base" HEAD)"; then
+            changed=.github/workflows/chart-ci.yml
+          fi
+          echo "$changed"
+          matches() { grep -qE "$1" <<< "$changed" && echo true || echo false; }
+          echo "chart=$(matches '^(charts/|scripts/test-refusals\.sh$|aspire/Lembos\.Deploy\.AppHost/values\.aspire\.yaml$|\.github/workflows/chart-ci\.yml$)')" >> "$GITHUB_OUTPUT"
+          echo "apphost=$(matches '^(aspire/|global\.json$|nuget\.config$|Directory\.(Build|Packages)\.props$|Lembos\.Deploy\.slnx$|\.github/workflows/chart-ci\.yml$)')" >> "$GITHUB_OUTPUT"
+
   validate:
     name: Helm chart
+    needs: changes
+    if: needs.changes.outputs.chart == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -115,6 +152,8 @@ jobs:
   # keeps the getting-started path compiling — warnings, including the NuGet audit, are errors.
   apphost:
     name: Aspire app host
+    needs: changes
+    if: needs.changes.outputs.apphost == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -125,15 +164,17 @@ jobs:
       - name: Build
         run: dotnet build Lembos.Deploy.slnx
 
-  # Dependabot's minor and patch updates merge themselves once the chart validates and the app host builds.
-  # Majors wait for a person: they are the kind that needs reading. Merging here, after both jobs, rather than
-  # with GitHub's auto-merge, means nothing merges unvalidated even if no branch rule requires the checks. An
-  # update to a file this workflow does not watch — the markdownlint or CLA workflows — never gets here, and
-  # waits for a person too.
+  # Dependabot's minor and patch updates merge themselves once the chart validates and the app host builds, or
+  # once the job a change did not concern is skipped. Majors wait for a person: they are the kind that needs
+  # reading. Merging here, after both jobs, rather than with GitHub's auto-merge, means nothing merges unvalidated
+  # even if no branch rule requires the checks. An update to a file this workflow does not watch — the markdownlint
+  # or CLA workflows — never gets here, and waits for a person too.
   dependabot:
     name: Merge Dependabot update
-    needs: [validate, apphost]
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
+    needs: [changes, validate, apphost]
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') &&
+      github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
