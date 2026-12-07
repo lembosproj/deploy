@@ -1,0 +1,65 @@
+name: Walkthrough
+
+# The lembos.dev walkthrough, every night on a lab made anew: Floci's AWS account, the install of this chart into it,
+# and every step of the walkthrough through the Portal, checked at the end in the cluster its environment built. So a
+# change to the chart, the install or a platform release that breaks what the site tells people to do fails here,
+# rather than for the next person who follows it.
+#
+# It runs where vars.WALKTHROUGH_RUNNER says. The lab wants Docker with about 4 CPUs and 8 GiB to spare (README), more
+# than a standard runner of a private repository has, so that variable names a larger or a self-hosted runner. The
+# screens it captures are kept as the run's artifact, for copying to lembos.dev by hand as the walkthrough's README says.
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One lab at a time: a second run on the same runner would reset the first one's under it.
+concurrency:
+  group: walkthrough
+  cancel-in-progress: false
+
+jobs:
+  walkthrough:
+    name: Walkthrough on a fresh lab
+    runs-on: ${{ vars.WALKTHROUGH_RUNNER || 'ubuntu-26.04' }}
+    # About 25 minutes on a laptop: the install, then nine chapters that each wait on the platform.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # The Aspire CLI the lab is run with, pinned with it. The developer certificate is what Traefik serves for
+      # *.dev.localhost, trusted so the Portal opens in Chrome without a warning; certutil puts it in Chrome's own
+      # store as well as the system's.
+      - name: Aspire CLI and the developer certificate
+        run: |
+          npm install --global @microsoft/aspire-cli@17.0.0
+          sudo apt-get update -q && sudo apt-get install -y -q libnss3-tools
+          aspire certs trust --non-interactive
+
+      - name: The walkthrough, on a fresh lab
+        run: aspire/Lembos.Deploy.Walkthrough/run.sh --fresh
+
+      # What a failure is read from: the screens it reached, and the app host's own log.
+      - name: Keep the screens and the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: walkthrough
+          path: |
+            artifacts/walkthrough
+            ~/.aspire/logs
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stop the lab
+        if: always()
+        run: aspire stop || true

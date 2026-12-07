@@ -29,6 +29,10 @@ It says where it is as it goes: each chapter with the time it starts and how lon
 and each wait for the platform, every half minute or so until it is done. The scripts run the test application
 itself rather than `dotnet test`, which would hold that output back until the test ends.
 
+`.github/workflows/walkthrough.yml` runs it every night on a fresh lab, on the runner the `WALKTHROUGH_RUNNER`
+variable names: the lab needs more than a standard runner of a private repository has. Each run keeps its screens and
+the app host's logs as its artifact for two weeks.
+
 | Variable                      | What it changes                                                                                                                                                                       |
 |-------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `WALKTHROUGH_SHOTS`           | Where the screens go; `artifacts/walkthrough` otherwise                                                                                                                               |

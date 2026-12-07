@@ -34,5 +34,6 @@ goto :wait
 :test
 rem Run as the test application it is, not through dotnet test, which keeps the test's output until it ends: run
 rem directly, MSTest echoes each line of progress as it happens (testconfig.json), and that is the progress shown.
-dotnet run --project "%here%" -- --progress off
+rem A test that could not run, inconclusive on a lab that is not up or not fresh, fails the run rather than passing it.
+dotnet run --project "%here%" -- --progress off --minimum-expected-tests 1
 exit /b %errorlevel%
