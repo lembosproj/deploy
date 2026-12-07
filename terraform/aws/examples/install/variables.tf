@@ -69,11 +69,6 @@ variable "http_port" {
   EOT
   type        = number
   default     = 80
-
-  validation {
-    condition     = var.http_port != null || var.certificate != null
-    error_message = "http_port can be null only with a certificate given in certificate: Let's Encrypt asks over plain HTTP."
-  }
 }
 
 variable "private_dns" {

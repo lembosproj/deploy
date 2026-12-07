@@ -34,6 +34,14 @@ resource "helm_release" "traefik" {
 
   # Removed before the module, so its load balancer is deleted while the cluster that made it still runs.
   depends_on = [module.lembos]
+
+  lifecycle {
+    # Here, not in the variable's validation: before 1.9 a validation may name only its own variable.
+    precondition {
+      condition     = var.http_port != null || var.certificate != null
+      error_message = "http_port can be null only with a certificate given in certificate: Let's Encrypt asks over plain HTTP."
+    }
+  }
 }
 
 # In the namespace and with the labels the chart's network policy admits for KEDA's operator.
