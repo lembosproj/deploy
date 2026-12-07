@@ -70,7 +70,7 @@ var floci = builder.AddFlociAws("floci-aws", 4566, defaultRegion: region)
 var adminPassword = builder.AddParameter("admin-password",
         new GenerateParameterDefault { MinLength = 24, MinLower = 1, MinUpper = 1, MinNumeric = 1, MinSpecial = 1 },
         secret: true, persist: true)
-    .WithDescription("The password of admin@lembos.local, the Portal's first administrator.");
+    .WithDescription("The password of admin@dev.localhost, the Portal's first administrator.");
 
 builder.AddDockerfile("lembos-install", Path.Combine(builder.AppHostDirectory, "lembos-install"))
     .WithBindMount(repository, "/deploy", isReadOnly: true)

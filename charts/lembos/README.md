@@ -694,7 +694,7 @@ chart is set for the emulator.
 | Floci console | `http://localhost:4500`                           |
 | MailPit       | the `mailpit` resource in the dashboard           |
 
-Sign in as `admin@lembos.local`, with the `admin-password` parameter: reveal it in the dashboard. The lab's values turn
+Sign in as `admin@dev.localhost`, with the `admin-password` parameter: reveal it in the dashboard. The lab's values turn
 off the rule that an administrator needs an authenticator app as well; a production install keeps it, and its first
 sign-in goes to setting one up.
 

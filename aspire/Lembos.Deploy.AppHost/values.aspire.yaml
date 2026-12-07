@@ -12,6 +12,9 @@ global:
 
 platform:
   userManagement:
+    bootstrapAdmin:
+      # Not the chart's default, so a browser keeps this sign-in apart from the platform's own `aspire start`.
+      email: admin@dev.localhost
     secondFactor:
       # Off, stated rather than left to the Development environment: the walkthrough signs the seeded administrator in
       # with the generated password alone.
