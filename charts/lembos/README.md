@@ -352,7 +352,9 @@ and for the Orchestrator the Portal, may reach. Each answers its internal surfac
 
 **The Temporal UI** authenticates nobody itself, so it signs people in through Identity (`temporal.ui.auth`), and
 Identity admits Administrators only: anyone the UI admits could read every workflow's inputs and terminate any of
-them. `temporal.ui.ingress.enabled` publishes it at `temporal.<domain>`, and the chart refuses to without sign-in.
+them. With sign-in, the UI starts only once Identity's discovery document answers: it reads the document once, as it
+starts, and would otherwise exit while Identity is still starting. `temporal.ui.ingress.enabled` publishes it at
+`temporal.<domain>`, and the chart refuses to without sign-in.
 Unpublished, reach it by port-forward: sign-in is off then, and Identity neither registers nor lists the UI, since its
 redirect to the published name would lead nowhere:
 

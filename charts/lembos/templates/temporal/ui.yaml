@@ -52,6 +52,37 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       {{- include "lembos.scheduling" (dict "root" . "values" dict) | nindent 6 }}
+      {{- if $auth }}
+      initContainers:
+        # Identity first. The UI reads Identity's discovery document once, as it starts, and exits on any other
+        # answer: a 503 from the ingress while Identity is still starting, on every install. Its own image, whose
+        # wget checks the certificate against the same trust the UI has, gathered into one file wget can read.
+        - name: wait-for-identity
+          image: {{ include "lembos.image" $values.image }}
+          imagePullPolicy: {{ $values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          command: [sh, -c]
+          args:
+            - |
+              cat /etc/ssl/certs/ca-certificates.crt /etc/lembos/trust/* > /tmp/trust.pem 2>/dev/null
+              until SSL_CERT_FILE=/tmp/trust.pem wget -q --spider -T 5 "$DISCOVERY"; do
+                echo "Waiting for Identity's discovery document at $DISCOVERY"
+                sleep 3
+              done
+          env:
+            - name: DISCOVERY
+              value: {{ printf "%s/.well-known/openid-configuration" (include "lembos.origin" (dict "root" . "component" "identity")) | quote }}
+          resources:
+            {{- toYaml $values.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- include "lembos.trustMount" . | nindent 12 }}
+      {{- end }}
       containers:
         - name: ui
           image: {{ include "lembos.image" $values.image }}
