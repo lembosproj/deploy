@@ -32,41 +32,35 @@ tests:
 
   # Waiting with nothing taken fires — on a queue polled once and no more, and on one never polled at all, a
   # fleet's check queue as much as its tool queue. Waiting while tasks are still being taken is a burst being worked
-  # through, and a queue that is not the platform's is somebody else's.
+  # through, under either name the poll counter has, and a queue that is not the platform's is somebody else's. A
+  # backlog that empties, or one younger than the window, is not work left waiting.
   - name: work waiting
     interval: 1m
     input_series:
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_modules",partition="0",task_type="Activity"}
-        values: 0+60x30
       - series: approximate_backlog_count{job="temporal",taskqueue="execution_modules",partition="0",task_type="Activity"}
         values: 3x30
       - series: poll_success{job="temporal",taskqueue="execution_modules"}
         values: 5x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="identity_sync",partition="0",task_type="Activity"}
-        values: 0+60x30
       - series: approximate_backlog_count{job="temporal",taskqueue="identity_sync",partition="0",task_type="Activity"}
         values: 3x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_helm",partition="0",task_type="Activity"}
-        values: 0+60x30
       - series: approximate_backlog_count{job="temporal",taskqueue="execution_helm",partition="0",task_type="Activity"}
         values: 3x30
       - series: poll_success{job="temporal",taskqueue="execution_helm"}
         values: 0+1x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="execution_helm_checks",partition="0",task_type="Activity"}
-        values: 0+60x30
+      - series: approximate_backlog_count{job="temporal",taskqueue="drift",partition="0",task_type="Activity"}
+        values: 3x30
+      - series: poll_success_total{job="temporal",taskqueue="drift"}
+        values: 0+1x30
       - series: approximate_backlog_count{job="temporal",taskqueue="execution_helm_checks",partition="0",task_type="Activity"}
         values: 3x30
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="someone_else",partition="0",task_type="Activity"}
-        values: 0+60x30
       - series: approximate_backlog_count{job="temporal",taskqueue="someone_else",partition="0",task_type="Activity"}
         values: 3x30
-      # A partition whose backlog has emptied still reports the age its oldest task had: Temporal keeps the last value.
-      - series: approximate_backlog_age_seconds{job="temporal",taskqueue="directory_sync",partition="1",task_type="Activity"}
-        values: 0+60x30
       - series: approximate_backlog_count{job="temporal",taskqueue="directory_sync",partition="1",task_type="Activity"}
-        values: 0x30
+        values: 3x5 0x25
+      - series: approximate_backlog_count{job="temporal",taskqueue="notifications",partition="0",task_type="Activity"}
+        values: 0x8 3x22
     alert_rule_test:
-      - eval_time: 15m
+      - eval_time: 14m
         alertname: LembosWorkWaiting
       - eval_time: 16m
         alertname: LembosWorkWaiting

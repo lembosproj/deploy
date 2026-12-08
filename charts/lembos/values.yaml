@@ -1160,9 +1160,10 @@ prometheusRules:
   workWaiting:
     enabled: true
     severity: critical
-    # -- Ten minutes: far beyond what the autoscaler absorbs — KEDA asks every pollingInterval (fifteen seconds)
-    # and a new pod polls a minute or two after it is scheduled — and a burst it is working through keeps tasks
-    # moving, which this alert needs to have stopped.
+    # -- How long tasks must have waited on a queue, with none of its tasks taken. Ten minutes: far beyond what the
+    # autoscaler absorbs — KEDA asks every pollingInterval (fifteen seconds) and a new pod polls a minute or two
+    # after it is scheduled — and a burst it is working through keeps tasks moving, which this alert needs to have
+    # stopped.
     backlogAge: 10m
     # -- Five minutes more, so a fleet at its ceiling running long applies has a quarter of an hour to free a slot.
     for: 5m

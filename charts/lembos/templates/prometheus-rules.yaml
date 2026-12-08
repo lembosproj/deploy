@@ -13,7 +13,10 @@ labelled with its own namespace, and two installs in one cluster stay apart.
 {{- /* Every queue the Worker serves, as PlatformWorkflows in the platform names them, each tool's check queue among them.
 Temporal's Prometheus exporter writes a hyphen in a label's value as an underscore, so execution-helm arrives as
 execution_helm; either is matched, so the rule still holds where an exporter keeps the hyphen. */}}
-{{- $queues := printf "{%s, taskqueue=~%q}" $rules.temporalSelector "execution|execution[-_]modules|execution[-_]helm|execution[-_]modules[-_]checks|execution[-_]helm[-_]checks|identity[-_]sync|notifications|directory[-_]sync|drift" }}
+{{- $queueNames := "execution|execution[-_]modules|execution[-_]helm|execution[-_]modules[-_]checks|execution[-_]helm[-_]checks|identity[-_]sync|notifications|directory[-_]sync|drift" }}
+{{- $queues := printf "{%s, taskqueue=~%q}" $rules.temporalSelector $queueNames }}
+{{- /* Temporal exposes the counter as poll_success; an OpenTelemetry collector in between adds _total. */}}
+{{- $polls := printf "{__name__=~%q, %s, taskqueue=~%q}" "poll_success(_total)?" $rules.temporalSelector $queueNames }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -55,23 +58,26 @@ spec:
         {{- end }}
         {{- with $rules.workWaiting }}
         {{- if .enabled }}
-        {{- $age := include "lembos.seconds" (dict "value" .backlogAge "path" "prometheusRules.workWaiting.backlogAge") }}
+        {{- $window := include "lembos.duration" (dict "value" .backlogAge "path" "prometheusRules.workWaiting.backlogAge") }}
+        {{- /* The backlog's count, not its age: Temporal 1.29 reports approximate_backlog_age_seconds as 0 while
+               tasks wait. A partition that had tasks a window ago and in every sample since has had work waiting
+               all along; the offset keeps a backlog younger than the window from counting. */}}
         - alert: LembosWorkWaiting
           expr: >-
             max by (taskqueue) (
-              approximate_backlog_age_seconds{{ $queues }}
-              and on (taskqueue, partition, task_type) approximate_backlog_count{{ $queues }} > 0
-            ) > {{ $age }}
+              min_over_time(approximate_backlog_count{{ $queues }}[{{ $window }}]) > 0
+              and approximate_backlog_count{{ $queues }} offset {{ $window }} > 0
+            )
             unless on (taskqueue)
-            sum by (taskqueue) (increase(poll_success{{ $queues }}[{{ .backlogAge }}])) > 0
+            sum by (taskqueue) (increase({{ $polls }}[{{ $window }}])) > 0
           for: {{ include "lembos.duration" (dict "value" .for "path" "prometheusRules.workWaiting.for") }}
           labels:
             {{- include "lembos.alertLabels" (dict "root" $ "severity" .severity) | nindent 12 }}
           annotations:
-            summary: {{`"Work has waited {{ $value | humanizeDuration }} on the {{ $labels.taskqueue }} queue, and no Worker is taking it"`}}
+            summary: {{ printf "\"Work has waited on the {{ $labels.taskqueue }} queue for over %s, and no Worker is taking it\"" $window }}
             description: >-
-              {{`Temporal has handed none of {{ $labels.taskqueue }}'s tasks to a poller for as long as the oldest has
-              waited, so the tool steps, checks or syncs on it are queued rather than refused. Look first at the queue's
+              {{`Tasks have waited on {{ $labels.taskqueue }} all through the window, and Temporal has handed none of
+              its tasks to a poller in it, so the tool steps, checks or syncs on it are queued rather than refused. Look first at the queue's
               pollers in the Temporal UI: none means no Worker serves it — the Worker scaled to zero or crash-looping,
               or a fleet deployed without that tool; pollers there, with the Worker at worker.autoscaling.maxReplicas,
               means every pod holds as many steps as worker.capacity admits.`}}
