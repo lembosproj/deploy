@@ -13,7 +13,8 @@
 # one — an invitation will do. Run from the repository root, with `aspire start` up.
 set -uo pipefail
 
-source scripts/lab-env.sh
+# Named, because a sourced script reads its first argument from this one's: a scenario's name otherwise.
+source scripts/lab-env.sh lembos
 k() { kubectl --namespace lembos "$@"; }
 
 kubectl --namespace observability get service prometheus-prometheus >/dev/null 2>&1 ||
@@ -115,8 +116,10 @@ directory-sync() {
 # A crash loop: the Portal given a memory limit it cannot start under. The old pod keeps serving, so this is
 # restarts and not an outage.
 pods-restarting() {
-  run k patch deploy/lembos-portal --type json \
-    -p '[{"op": "replace", "path": "/spec/template/spec/containers/0/resources/limits/memory", "value": "48Mi"}]'
+  # The request too: a limit below the chart's request is refused before any pod starts.
+  run k patch deploy/lembos-portal --type json -p '[
+    {"op": "replace", "path": "/spec/template/spec/containers/0/resources/limits/memory", "value": "48Mi"},
+    {"op": "replace", "path": "/spec/template/spec/containers/0/resources/requests/memory", "value": "48Mi"}]'
   say "the Portal's new pod is killed for memory as it starts"
   await LembosPodsRestarting fires 30
   run k rollout undo deploy/lembos-portal
