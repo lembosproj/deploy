@@ -41,3 +41,8 @@ output "worker_role_arn" {
   description = "The Worker's role, which AwsAmbient credentials run as."
   value       = module.lembos.worker_role_arn
 }
+
+output "orchestrator_role_arn" {
+  description = "The Orchestrator's role, which a role named in sampleData.aws.roleArn must let assume it."
+  value       = module.lembos.orchestrator_role_arn
+}
