@@ -17,7 +17,7 @@ repository's chart included:
 aspire start
 ```
 
-You need Docker with about 4 CPUs and 8 GiB to spare, the .NET 10 SDK and the [Aspire CLI](https://aspire.dev)
+You need Docker with about 4 CPUs and 12 GiB to spare, the .NET 10 SDK and the [Aspire CLI](https://aspire.dev)
 with a trusted developer certificate. The Portal is then at `https://portal.dev.localhost:4433`. The
 [chart README](./charts/lembos/README.md#running-locally-with-aspire) walks through it: signing in, starting again
 from nothing, and what to look at when something is wrong.
