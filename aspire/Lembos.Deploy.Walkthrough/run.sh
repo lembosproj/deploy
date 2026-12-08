@@ -13,12 +13,20 @@ if [[ "${1:-}" == "--fresh" ]]; then
   (cd "$repo" && aspire start)
 
   # Up when the chart's services are: the Portal answers by sending a browser to Identity.
+  # A runner installs more slowly than a laptop, so the wait is twice what a first start takes there.
   echo "Waiting for the platform to answer…"
-  for _ in $(seq 1 120); do
+  answered=""
+  for _ in $(seq 1 240); do
     code="$(curl -sk -o /dev/null -w '%{http_code}' https://portal.dev.localhost:4433/ || true)"
-    [[ "$code" == "302" ]] && break
+    [[ "$code" == "302" ]] && { answered=1; break; }
     sleep 5
   done
+  # The install's own output is kept only by the running app host, so it is shown here, before anything stops it.
+  if [[ -z "$answered" ]]; then
+    echo "The platform did not answer within 20 minutes. What the install said:" >&2
+    (cd "$repo" && aspire logs lembos-install --non-interactive) >&2 || true
+    exit 1
+  fi
 fi
 
 # Run as the test application it is, not through dotnet test, which keeps the test's output until it ends: run
