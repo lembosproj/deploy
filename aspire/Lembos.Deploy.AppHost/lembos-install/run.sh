@@ -10,8 +10,14 @@ set -eu
 # ── The machine ──
 
 # Floci's CA, fetched over the Docker network, where Floci also answers on plain HTTP. Then Floci as the resolver: it
-# answers *.amazonaws.com with its own address, and passes every other name on.
-wget -q -O /usr/local/share/ca-certificates/floci.crt http://floci-aws:4566/_floci/ca.pem
+# answers *.amazonaws.com with its own address, and passes every other name on. Floci reports healthy before Docker's
+# resolver knows its name on this network ("bad address 'floci-aws'"), so the first fetch waits up to a minute for it.
+tries=0
+until wget -q -O /usr/local/share/ca-certificates/floci.crt http://floci-aws:4566/_floci/ca.pem; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 30 ] || { echo "Floci's CA could not be fetched from http://floci-aws:4566." >&2; exit 1; }
+  sleep 2
+done
 update-ca-certificates 2>/dev/null
 floci="$(getent hosts floci-aws | awk '{ print $1 }')"
 printf 'nameserver %s\n' "$floci" > /etc/resolv.conf
