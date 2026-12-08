@@ -45,3 +45,8 @@ output "worker_identity" {
   description = "The Worker's identity, which AzureAmbient credentials name by its client_id."
   value       = module.lembos.worker_identity
 }
+
+output "orchestrator_identity" {
+  description = "The Orchestrator's identity, which keeps transcripts and kept state in the orchestrator container."
+  value       = module.lembos.orchestrator_identity
+}
