@@ -4,6 +4,10 @@ A Terraform module that prepares an AWS account for the [Lembos chart](../../cha
 EKS cluster in Auto Mode, PostgreSQL, Redis (Valkey), S3 buckets and the services' IAM roles, and outputs the chart's
 values for them. Apply it, then install the chart. It works with Terraform 1.7 or later and OpenTofu 1.8 or later.
 
+> [!WARNING]
+> A preview. Its tests pass and the lab installs it into Floci's emulated AWS account, but it has not yet been applied
+> to a real AWS account. If something differs in yours, please open an issue.
+
 ```hcl
 provider "aws" {
   region = "eu-west-1"
