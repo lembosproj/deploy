@@ -7,8 +7,8 @@
 #   scripts/test-alerts.sh                          every alert, one after another — about three hours
 #   scripts/test-alerts.sh pods-restarting ...      the ones named
 #
-# Alerts that do not disturb each other can run at once from two shells: directory-sync and pods-restarting touch
-# only the Worker's settings and the Portal, so they suit running beside one another and before the rest.
+# Run one at a time. directory-sync upgrades the release and waits for every Deployment to be ready, so it fails while
+# another scenario holds one broken on purpose, as pods-restarting does the Portal.
 # triggers-owed needs a change that crosses services while Temporal is down, made from the Portal when it asks for
 # one — an invitation will do. Run from the repository root, with `aspire start` up.
 set -uo pipefail
