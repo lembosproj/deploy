@@ -30,8 +30,8 @@ and each wait for the platform, every half minute or so until it is done. The sc
 itself rather than `dotnet test`, which would hold that output back until the test ends.
 
 `.github/workflows/walkthrough.yml` runs it every night on a fresh lab, on a standard GitHub runner, which has room
-for it. The `WALKTHROUGH_RUNNER` variable names another runner when one is wanted. Each run keeps its screens and
-the app host's logs as its artifact for two weeks.
+for it in a public repository but not in a private one. There, the `WALKTHROUGH_RUNNER` variable names a larger
+runner. Each run keeps its screens and the app host's logs as its artifact for two weeks.
 
 | Variable                      | What it changes                                                                                                                                                                       |
 |-------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

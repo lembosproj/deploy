@@ -5,9 +5,9 @@ name: Walkthrough
 # change to the chart, the install or a platform release that breaks what the site tells people to do fails here,
 # rather than for the next person who follows it.
 #
-# The lab wants Docker with about 4 CPUs and 12 GiB to spare (README). A public repository's standard runner has 4 CPUs
-# and 16 GB, so it runs there; vars.WALKTHROUGH_RUNNER names another runner when one is wanted. The screens it captures
-# are kept as the run's artifact, for copying to lembos.dev by hand as the walkthrough's README says.
+# The lab wants Docker with about 4 CPUs and 12 GiB to spare (README). GitHub's standard runner has room for it in a
+# public repository (4 CPUs, 16 GB) and not in a private one, where vars.WALKTHROUGH_RUNNER names a larger runner. The
+# screens it captures are kept as the run's artifact, for copying to lembos.dev by hand as the walkthrough's README says.
 on:
   schedule:
     - cron: "23 2 * * *"
