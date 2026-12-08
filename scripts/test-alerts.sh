@@ -126,13 +126,18 @@ pods-restarting() {
   await LembosPodsRestarting clears 20
 }
 
-# An outage: the Orchestrator's pod deleted with nowhere to schedule its replacement.
+# An outage: the Orchestrator's pods ask for a node that no node and no node pool provides, so none can start. Not a
+# cordon: an autoscaler such as EKS Auto Mode launches a node for a pod a cordon left waiting, and it starts there.
+# Recreate, so the old pod stops before its replacement waits; the Deployment's own strategy is put back after.
 service-unavailable() {
-  run kubectl cordon "$(kubectl get nodes -o name | head -1)"
-  run k delete pod -l app.kubernetes.io/component=orchestrator --wait=false
-  say "the Orchestrator's pod is gone, and its replacement cannot be scheduled"
+  local strategy
+  strategy="$(k get deploy/lembos-orchestrator -o jsonpath='{.spec.strategy}')"
+  run k patch deploy/lembos-orchestrator --type merge -p '{"spec": {"strategy": {"type": "Recreate", "rollingUpdate": null},
+    "template": {"spec": {"nodeSelector": {"lembos.dev/alert-test": "nowhere"}}}}}'
+  say "the Orchestrator asks for a node nothing provides, so no pod of it can start"
   await LembosServiceUnavailable fires 20
-  run kubectl uncordon "$(kubectl get nodes -o name | head -1)"
+  run k rollout undo deploy/lembos-orchestrator
+  run k patch deploy/lembos-orchestrator --type merge -p "{\"spec\": {\"strategy\": $strategy}}"
   await LembosServiceUnavailable clears 15
 }
 
