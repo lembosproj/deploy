@@ -60,10 +60,12 @@ identity:
     requests: {cpu: 25m, memory: 192Mi}
     limits: {memory: 512Mi}
 
+# The chart's own limit: the Orchestrator holds about 600 Mi at rest, mostly compiled code, and its hourly
+# schedules add a spike on top. At 768 Mi it was OOM-killed at the top of the hour.
 orchestrator:
   resources:
     requests: {cpu: 25m, memory: 192Mi}
-    limits: {memory: 768Mi}
+    limits: {memory: 1Gi}
 
 portal:
   resources:
