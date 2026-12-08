@@ -3,13 +3,13 @@ name: Terraform
 # The modules under terraform/: formatted, valid, and their tests run against mocked providers, so no run needs a
 # cloud account. A real apply and destroy is a person's job, against a subscription they pay for; the module's
 # README says what was last applied.
+#
+# Every pull request runs it, so the branch rule can require "Terraform modules", the one check whose name does not
+# change with the modules a change touches. A change to no module skips the matrix, which counts as passed.
 on:
   pull_request:
     branches:
       - main
-    paths:
-      - "terraform/**"
-      - ".github/workflows/terraform-ci.yml"
   push:
     branches:
       - main
@@ -99,3 +99,20 @@ jobs:
       - name: Test the install example
         if: matrix.toolchain.version != '1.7.5'
         run: ${{ matrix.toolchain.tool }} -chdir=examples/install test
+
+  # The matrix's checks are named after the modules and tools, so a branch rule cannot require them. This one stands
+  # for all of them: it fails when the changes job or any module failed or was cancelled.
+  modules:
+    name: Terraform modules
+    needs: [changes, module]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Every module passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          MODULES: ${{ needs.module.result }}
+        run: |
+          echo "What changed: $CHANGES. Modules: $MODULES."
+          [[ "$CHANGES" == success && ( "$MODULES" == success || "$MODULES" == skipped ) ]]

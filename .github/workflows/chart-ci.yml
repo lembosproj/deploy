@@ -3,23 +3,13 @@ name: Chart
 # Pull requests and main validate the chart and build the app host, each only when what it checks changed. A pass
 # on main is what release.yml waits for: it decides from the commits whether there is a chart to publish, and
 # publishes it. So every push to main runs this workflow, even one that changes neither: a fix to terraform/ is
-# released under the same tag, and a run whose jobs were skipped still passes.
+# released under the same tag, and a run whose jobs were skipped still passes. Every pull request runs it too, so the
+# branch rule can require "Helm chart" and "Aspire app host": a job the change does not concern is skipped, which
+# counts as passed, where a workflow filtered out by paths would never report.
 on:
   pull_request:
     branches:
       - main
-    paths:
-      - "charts/**"
-      - "aspire/**"
-      - "scripts/test-refusals.sh"
-      - "global.json"
-      - "nuget.config"
-      - "Directory.Build.props"
-      - "Directory.Packages.props"
-      - "Lembos.Deploy.slnx"
-      - ".github/workflows/chart-ci.yml"
-      - ".github/workflows/release.yml"
-      - "release.config.mjs"
   push:
     branches:
       - main
@@ -167,13 +157,14 @@ jobs:
   # Dependabot's minor and patch updates merge themselves once the chart validates and the app host builds, or
   # once the job a change did not concern is skipped. Majors wait for a person: they are the kind that needs
   # reading. Merging here, after both jobs, rather than with GitHub's auto-merge, means nothing merges unvalidated
-  # even if no branch rule requires the checks. An update to a file this workflow does not watch — the markdownlint
-  # or CLA workflows — never gets here, and waits for a person too.
+  # even if no branch rule requires the checks. An update that concerns neither job — the markdownlint or CLA
+  # workflows — is not merged here, and waits for a person too.
   dependabot:
     name: Merge Dependabot update
     needs: [changes, validate, apphost]
     if: >-
       !cancelled() && !contains(needs.*.result, 'failure') &&
+      (needs.changes.outputs.chart == 'true' || needs.changes.outputs.apphost == 'true') &&
       github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
