@@ -41,7 +41,7 @@ jobs:
       # store as well as the system's.
       - name: Aspire CLI and the developer certificate
         run: |
-          npm install --global @microsoft/aspire-cli@17.0.0
+          npm install --global @microsoft/aspire-cli@17.0.1
           sudo apt-get update -q && sudo apt-get install -y -q libnss3-tools
           aspire certs trust --non-interactive
 
