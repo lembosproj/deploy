@@ -108,16 +108,24 @@ jobs:
         run: npx --yes -p "$SEMANTIC_RELEASE" -p "$SEMANTIC_RELEASE_EXEC" semantic-release
 
       # lembos.dev reads its install commands' versions from this repository's latest release when it builds,
-      # so a release redeploys it. GITHUB_TOKEN cannot start a workflow in another repository: this needs
-      # LEMBOS_DEV_DEPLOY_TOKEN, a fine-grained token with Actions read and write on lembosproj/lembos.dev. Without
-      # it the site still picks the release up on its daily rebuild.
+      # so a release redeploys it. GITHUB_TOKEN cannot start a workflow in another repository; the Lembos CI app's
+      # token can, and only lembos.dev's workflows. Without the app the site still picks the release up on its daily
+      # rebuild.
+      - id: site-token
+        if: steps.next.outputs.version != '' && vars.LEMBOS_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.LEMBOS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LEMBOS_APP_PRIVATE_KEY }}
+          repositories: lembos.dev
+          permission-actions: write
       - name: Redeploy lembos.dev
         if: steps.next.outputs.version != ''
         env:
-          GH_TOKEN: ${{ secrets.LEMBOS_DEV_DEPLOY_TOKEN }}
+          GH_TOKEN: ${{ steps.site-token.outputs.token }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::LEMBOS_DEV_DEPLOY_TOKEN is not set; lembos.dev shows this release after its daily rebuild."
+            echo "::notice::The Lembos CI app is not set up; lembos.dev shows this release after its daily rebuild."
             exit 0
           fi
           gh workflow run deploy.yml --repo lembosproj/lembos.dev --ref main
