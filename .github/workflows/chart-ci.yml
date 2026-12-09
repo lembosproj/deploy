@@ -180,7 +180,9 @@ jobs:
       # released — which is right for a chore, and the next merge a person makes validates main again.
       - name: Merge
         if: steps.update.outputs.update-type != 'version-update:semver-major'
-        run: gh pr merge --squash "$PR_URL"
+        # --auto: merged once every check the branch ruleset requires has passed, those of the other
+        # workflows (markdownlint, the CLA) included, rather than refused while they still run.
+        run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
