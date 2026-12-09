@@ -18,7 +18,8 @@ aspire start
 ```
 
 You need Docker with about 4 CPUs and 12 GiB to spare, the .NET 10 SDK and the [Aspire CLI](https://aspire.dev)
-with a trusted developer certificate. The Portal is then at `https://portal.dev.localhost:4433`. The
+with a trusted developer certificate. The lab installs the chart from this checkout, so fetch its dependencies once
+first, as the [chart README](./charts/lembos/README.md) shows (`helm dependency build charts/lembos`). The Portal is then at `https://portal.dev.localhost:4433`. The
 [chart README](./charts/lembos/README.md#running-locally-with-aspire) walks through it: signing in, starting again
 from nothing, and what to look at when something is wrong.
 
