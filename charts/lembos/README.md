@@ -594,6 +594,11 @@ They read what an OpenTelemetry pipeline produces when the services export to it
 install such a pipeline in the cluster when `observability` is on, with these values set; with a stack of your own,
 [Your own observability stack](#your-own-observability-stack) lists what it needs.
 
+lembos.dev's [observability page](https://lembos.dev/docs/run/observability#what-the-dashboards-and-alerts-read) lists
+every metric, label and log field the dashboards and the alerts read, for a pipeline that keeps only some of what it
+is sent. After changing a dashboard or an alert, print the list again with `node scripts/dashboard-telemetry.mjs`
+and replace the page's.
+
 ## Your own observability stack
 
 A team that already runs a collector, Prometheus, Loki, Tempo and Grafana can have Lembos report to them. Each piece
