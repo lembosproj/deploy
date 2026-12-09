@@ -43,7 +43,14 @@ jobs:
         run: |
           npm install --global @microsoft/aspire-cli@17.0.1
           sudo apt-get update -q && sudo apt-get install -y -q libnss3-tools
+          # Chrome's own store. On a fresh runner Chrome has never run, so it does not exist, and a non-interactive
+          # trust on Linux passes with OpenSSL's trust alone ("partially trusted"): the Portal then fails in Chrome
+          # with ERR_CERT_AUTHORITY_INVALID. Made here and named to Aspire, so the trust cannot miss it.
+          mkdir -p "$HOME/.pki/nssdb"
+          certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
+          aspire config set --global certificates.nssDbPaths "chromium=$HOME/.pki/nssdb"
           aspire certs trust --non-interactive
+          certutil -d "sql:$HOME/.pki/nssdb" -L
 
       # The lab installs the chart from this checkout, whose two upstream charts are not committed. Fetched as the
       # chart's own CI fetches them: build, so exactly what Chart.lock records.
