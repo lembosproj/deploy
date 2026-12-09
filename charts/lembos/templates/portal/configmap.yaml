@@ -12,9 +12,11 @@ plain inside a mesh that encrypts it.
 {{- /* And its internal listener, where the Portal's watcher holds the subscriptions every page keeps up through. */ -}}
 {{- $orchestrator := include "lembos.componentName" (dict "root" . "component" "orchestrator") -}}
 {{- $scheme := include "lembos.listeners.scheme" . -}}
+{{- /* And its public origin, which the Platform API page shows as where a person's own tools reach the API. */ -}}
 {{- $_ := set $settings "PlatformServices" (dict
   "Orchestrator" (printf "%s://%s:%s" $scheme $orchestrator (include "lembos.listeners.port" .))
-  "OrchestratorInternal" (printf "%s://%s-internal:%v" $scheme $orchestrator .Values.orchestrator.internalPort)) -}}
+  "OrchestratorInternal" (printf "%s://%s-internal:%v" $scheme $orchestrator .Values.orchestrator.internalPort)
+  "OrchestratorPublic" (include "lembos.origin" (dict "root" . "component" "orchestrator"))) -}}
 
 {{- $_ := set $settings "AllowedHosts" (include "lembos.allowedHosts" $ctx) -}}
 
