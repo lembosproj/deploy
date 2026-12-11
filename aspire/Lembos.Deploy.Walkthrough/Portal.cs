@@ -217,7 +217,10 @@ internal sealed class Portal : IAsyncDisposable
 
         var text = Flatten(await Sheet.First.InnerTextAsync());
 
-        if (text.Contains("Changed since you opened this", StringComparison.Ordinal))
+        // The sheet's own notice, when it hears of the change while open; or the server's refusal, when the save
+        // arrives after it.
+        if (text.Contains("Changed since you opened this", StringComparison.Ordinal)
+            || text.Contains("Changed since you read it", StringComparison.Ordinal))
             return false;
 
         Assert.Fail($"'{act}' left its sheet open: {text}");
