@@ -921,8 +921,10 @@ data:
 
 {{/*
 The CAs the services trust beyond the image's own, as a JSON list of projected-volume sources: the bundle named
-in global.trustedCertificates or the CA this chart generated for the ingress, the CA the services' own
-certificate chains to, and Redis's. Each of the chart's own lands under a file name of its own, so no two
+in global.trustedCertificates and the CA this chart generated for the ingress, the CA the services' own
+certificate chains to, and Redis's. Both of the first two when both are set: a bundle of the installation's own,
+for its mail relay or registry, does not hold the generated CA, and without it the services cannot reach Identity
+through the ingress. Each of the chart's own lands under a file name of its own, so no two
 sources collide in the one directory.
 */}}
 {{- define "lembos.trust" -}}
@@ -934,7 +936,8 @@ sources collide in the one directory.
 {{- $sources = append $sources (dict "secret" (dict "name" $trust.secretName "items" $items)) -}}
 {{- else if $trust.configMapName -}}
 {{- $sources = append $sources (dict "configMap" (dict "name" $trust.configMapName "items" $items)) -}}
-{{- else if and .Values.ingress.tls.enabled .Values.ingress.tls.generate -}}
+{{- end -}}
+{{- if and .Values.ingress.tls.enabled .Values.ingress.tls.generate -}}
 {{- $sources = append $sources (dict "secret" (dict "name" (printf "%s-ingress-ca" (include "lembos.fullname" .)) "items" (list (dict "key" "ca.crt" "path" "ingress-ca.crt")))) -}}
 {{- end -}}
 {{- if include "lembos.listeners.tls" . -}}

@@ -35,6 +35,28 @@ refuses() {
   fi
 }
 
+# A render that must hold every given string: a setting the chart must carry through, not one it must refuse.
+holds() {
+  local name=$1; shift
+  local expected=()
+  while [[ $1 != -- ]]; do expected+=("$1"); shift; done
+  shift
+  local output missing=()
+  if ! output=$(helm template lembos "$chart" --namespace lembos "$@" 2>&1); then
+    echo "FAIL  $name: refused:"
+    echo "      $output"
+    failures=$((failures + 1))
+    return
+  fi
+  for text in "${expected[@]}"; do [[ "$output" == *"$text"* ]] || missing+=("$text"); done
+  if ((${#missing[@]} > 0)); then
+    echo "FAIL  $name: the render lacks ${missing[*]}"
+    failures=$((failures + 1))
+  else
+    echo "ok    $name"
+  fi
+}
+
 renders() {
   local name=$1; shift
   local output
@@ -147,6 +169,12 @@ renders "MailPit's inbox on a development ingress" "${defaults[@]}" "${apis[@]}"
   --set global.environment=Development --set mailpit.enabled=true --set "$relay.enabled=false"
 renders "the services under a named mesh" "${defaults[@]}" "${apis[@]}" \
   --set listeners.mode=mesh --set-string listeners.mesh.name=linkerd
+
+# ── What the services trust ──
+# Why: with a CA bundle of the installation's own, for its mail relay or registry, the CA the chart generated for the
+# ingress was left out, and the Portal could not reach Identity through the ingress ("PartialChain").
+holds "a CA of one's own beside the generated ingress CA" "name: test-ca" "path: ingress-ca.crt" -- \
+  "${defaults[@]}" "${apis[@]}" --set ingress.tls.generate=true --set-string global.trustedCertificates.configMapName=test-ca
 
 if ((failures > 0)); then
   echo "$failures refusal test(s) failed."
