@@ -58,4 +58,4 @@ Open an issue with:
 
 ## Code of Conduct
 
-Please follow our [Code of Conduct](./CODE-OF-CONDUCT.md).
+Please follow our [Code of Conduct](https://github.com/lembosproj/.github/blob/main/CODE_OF_CONDUCT.md).

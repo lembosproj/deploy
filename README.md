@@ -54,7 +54,7 @@ says how a release is decided.
 
 ## Contributing
 
-Read [the contribution documentation](./CONTRIBUTING.md) and [the Code of Conduct](./CODE-OF-CONDUCT.md).
+Read [the contribution documentation](./CONTRIBUTING.md) and [the Code of Conduct](https://github.com/lembosproj/.github/blob/main/CODE_OF_CONDUCT.md).
 
 ## License
 
