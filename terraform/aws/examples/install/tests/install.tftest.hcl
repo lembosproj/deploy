@@ -239,7 +239,9 @@ run "no_plain_http_port_needs_a_given_certificate" {
     http_port = null
   }
 
-  expect_failures = [var.http_port]
+  # A precondition on Traefik's release, not a validation of the variable: Terraform 1.7 validates a variable against
+  # nothing but itself.
+  expect_failures = [helm_release.traefik]
 }
 
 run "another_port_is_traefiks_and_every_origins" {
@@ -323,6 +325,13 @@ run "a_local_chart_replaces_the_published_one" {
   assert {
     condition     = can(yamldecode(helm_release.lembos.values[3]).localChartChecksum)
     error_message = "A local chart's files are passed as a checksum, so a template change plans an upgrade."
+  }
+
+  # Why: a fresh clone holds no charts/*.tgz. Without the fetch, the quickstart's first apply failed with "Found in
+  # Chart.yaml, but missing in charts/ directory".
+  assert {
+    condition     = helm_release.lembos.dependency_update
+    error_message = "A local chart's upstream charts are fetched, since a checkout does not hold them."
   }
 }
 

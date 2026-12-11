@@ -182,6 +182,13 @@ run "a_local_chart_replaces_the_published_one" {
     condition     = can(yamldecode(helm_release.lembos.values[3]).localChartChecksum)
     error_message = "A local chart's files are passed as a checksum, so a template change plans an upgrade."
   }
+
+  # Why: a fresh clone holds no charts/*.tgz. Without the fetch, the quickstart's first apply failed with "Found in
+  # Chart.yaml, but missing in charts/ directory".
+  assert {
+    condition     = helm_release.lembos.dependency_update
+    error_message = "A local chart's upstream charts are fetched, since a checkout does not hold them."
+  }
 }
 
 run "the_published_chart_carries_no_checksum" {

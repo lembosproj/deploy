@@ -70,8 +70,9 @@ locals {
 
   # The provider compares only a release's chart version and values, so a template change in a local chart would plan
   # nothing. A checksum of the chart's files, passed as a value the chart ignores, makes it plan an upgrade.
+  # The upstream charts under charts/ are left out: they are fetched on apply, and their versions are in Chart.lock.
   local_chart_checksum = var.chart.path == null ? null : sha1(join("", [
-    for f in sort(fileset(var.chart.path, "**")) : filesha1("${var.chart.path}/${f}")
+    for f in sort(fileset(var.chart.path, "**")) : filesha1("${var.chart.path}/${f}") if !startswith(f, "charts/")
   ]))
 }
 
@@ -88,6 +89,9 @@ resource "helm_release" "lembos" {
   # A first install that timed out leaves a failed release behind; the next apply upgrades it rather than refusing
   # the name.
   upgrade_install = true
+  # A checkout does not hold the upstream charts a local chart depends on, so they are fetched, as Chart.lock pins
+  # them. A published chart carries its own.
+  dependency_update = var.chart.path != null
 
   values = compact([
     module.lembos.chart_values,
