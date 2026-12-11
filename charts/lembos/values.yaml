@@ -1084,7 +1084,9 @@ transcripts:
 
 # -- Who the platform's mail comes from. The relay it leaves through is an `SmtpRelay` installation credential
 # marked `uses.mail`. A relay or `mailpit.enabled` is required outside Development: a platform that cannot send an
-# invitation or a reset cannot let anybody in.
+# invitation or a reset cannot let anybody in. The network policies open the port the relay's url names. A relay in
+# the cluster is reached at its pod's port, which is what a policy checks, so give its Service the port its pod
+# listens on.
 mail:
   fromAddress: no-reply@lembos.local
   fromName: Lembos

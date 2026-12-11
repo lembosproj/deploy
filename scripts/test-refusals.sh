@@ -176,6 +176,16 @@ renders "the services under a named mesh" "${defaults[@]}" "${apis[@]}" \
 holds "a CA of one's own beside the generated ingress CA" "name: test-ca" "path: ingress-ca.crt" -- \
   "${defaults[@]}" "${apis[@]}" --set ingress.tls.generate=true --set-string global.trustedCertificates.configMapName=test-ca
 
+# ── The Temporal UI ──
+# Why: publishing the UI turns its sign-in on, and until the new pods were ready the Service kept serving the old ones,
+# which sign nobody in. A new pod that could not start left the UI published without sign-in for as long as it failed.
+holds "a published UI served only by pods that sign in" $'lembos.dev/temporal-ui-sign-in: "true"\n  ports:' -- \
+  "${defaults[@]}" "${apis[@]}" --set temporal.ui.ingress.enabled=true
+# Why: the setup job's CA files end without a newline. Joined by a plain cat, one file's END line ran into the next
+# file's BEGIN line, OpenSSL dropped that certificate, and the UI waited for Identity for ever.
+holds "the UI's trust bundle a file at a time" 'do cat "$f" 2>/dev/null; echo; done > /tmp/trust.pem' -- \
+  "${defaults[@]}" "${apis[@]}" --set temporal.ui.ingress.enabled=true
+
 if ((failures > 0)); then
   echo "$failures refusal test(s) failed."
   exit 1

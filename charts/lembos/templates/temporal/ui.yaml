@@ -21,6 +21,12 @@ spec:
   type: ClusterIP
   selector:
     {{- include "lembos.selectorLabels" $ctx | nindent 4 }}
+    {{- if $auth }}
+    # Only a pod that signs people in. Publishing the UI turns sign-in on, and the old pods, which have none, stay
+    # ready until the new ones are: without this the Service would serve them unauthenticated meanwhile, and for as
+    # long as the new pods cannot start.
+    lembos.dev/temporal-ui-sign-in: "true"
+    {{- end }}
   ports:
     - name: http
       port: 8080
@@ -42,6 +48,9 @@ spec:
     metadata:
       labels:
         {{- include "lembos.labels" $ctx | nindent 8 }}
+        {{- if $auth }}
+        lembos.dev/temporal-ui-sign-in: "true"
+        {{- end }}
     spec:
       automountServiceAccountToken: false
       {{- include "lembos.imagePullSecrets" . | nindent 6 }}
@@ -68,7 +77,9 @@ spec:
           command: [sh, -c]
           args:
             - |
-              cat /etc/ssl/certs/ca-certificates.crt /etc/lembos/trust/* > /tmp/trust.pem 2>/dev/null
+              # A newline after each file: a CA file that ends without one, as the setup job's do, runs into the
+              # next file's BEGIN line, and OpenSSL then drops that certificate.
+              for f in /etc/ssl/certs/ca-certificates.crt /etc/lembos/trust/*; do cat "$f" 2>/dev/null; echo; done > /tmp/trust.pem
               until SSL_CERT_FILE=/tmp/trust.pem wget -q --spider -T 5 "$DISCOVERY"; do
                 echo "Waiting for Identity's discovery document at $DISCOVERY"
                 sleep 3
