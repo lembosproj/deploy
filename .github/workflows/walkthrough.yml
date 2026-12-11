@@ -1,6 +1,6 @@
 name: Walkthrough
 
-# The lembos.dev walkthrough, every night on a lab made anew: Floci's AWS account, the install of this chart into it,
+# The lembos.dev walkthrough, on a lab made anew each night that main has changed (or once a week if it has not): Floci's AWS account, the install of this chart into it,
 # and every step of the walkthrough through the Portal, checked at the end in the cluster its environment built. So a
 # change to the chart, the install or a platform release that breaks what the site tells people to do fails here,
 # rather than for the next person who follows it.
@@ -22,8 +22,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Everything the walkthrough runs is pinned in this checkout: the chart and the platform release it names, the lab,
+  # Floci, Northwind's tags and the walkthrough itself. So a night whose main already passed has nothing new to check,
+  # unless that pass is a week old: the runner and what it downloads still move. A manual run always goes ahead.
+  changed:
+    name: Anything new since the last pass
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.last.outputs.run }}
+    steps:
+      - id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/walkthrough.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0] | "\(.head_sha) \(.run_started_at)"' || true)"
+          sha="${passed%% *}"
+          started="${passed#* }"
+          if [ "$sha" = "$GITHUB_SHA" ] && [ "$(date -d "$started" +%s)" -gt "$(date -d '7 days ago' +%s)" ]; then
+            echo "::notice::main is at $sha, which passed on $started. Nothing to check tonight."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   walkthrough:
     name: Walkthrough on a fresh lab
+    needs: [changed]
+    # Skipped, the check job is a manual run's: that one always goes ahead.
+    if: ${{ !cancelled() && (needs.changed.result == 'skipped' || needs.changed.outputs.run == 'true') }}
     runs-on: ${{ vars.WALKTHROUGH_RUNNER || 'ubuntu-26.04' }}
     # About 25 minutes on a laptop: the install, then nine chapters that each wait on the platform.
     timeout-minutes: 90
