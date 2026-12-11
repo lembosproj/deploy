@@ -70,9 +70,11 @@ locals {
 
   # The provider compares only a release's chart version and values, so a template change in a local chart would plan
   # nothing. A checksum of the chart's files, passed as a value the chart ignores, makes it plan an upgrade.
-  # The upstream charts under charts/ are left out: they are fetched on apply, and their versions are in Chart.lock.
+  # Its own files only, never charts/: the upstream charts are fetched into it during the apply, and a file list that
+  # changes between plan and apply fails it. Their versions are in Chart.lock. A new folder in the chart joins this list.
   local_chart_checksum = var.chart.path == null ? null : sha1(join("", [
-    for f in sort(fileset(var.chart.path, "**")) : filesha1("${var.chart.path}/${f}") if !startswith(f, "charts/")
+    for f in sort(setunion(fileset(var.chart.path, "*"), fileset(var.chart.path, "{templates,dashboards}/**"))) :
+    filesha1("${var.chart.path}/${f}")
   ]))
 }
 
