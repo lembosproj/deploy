@@ -14,11 +14,11 @@
   </ItemGroup>
 
   <ItemGroup Label="Clients">
-    <PackageVersion Include="AWSSDK.IdentityManagement" Version="4.1.4" />
+    <PackageVersion Include="AWSSDK.IdentityManagement" Version="4.1.5.3" />
     <PackageVersion Include="KubernetesClient" Version="21.0.41" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">
-    <PackageVersion Include="Microsoft.Playwright" Version="1.65.2" />
+    <PackageVersion Include="Microsoft.Playwright" Version="1.66.0" />
   </ItemGroup>
 </Project>
