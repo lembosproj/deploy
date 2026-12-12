@@ -53,6 +53,8 @@ resource "helm_release" "keda" {
   namespace        = "keda"
   create_namespace = true
   wait             = true
+  # 15 minutes, not Helm's 5: pulling KEDA's images from ghcr.io has taken 8.
+  timeout = 900
   # An apply cut short may have installed it without recording it; the next apply takes it over.
   upgrade_install = true
 

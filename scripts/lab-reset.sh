@@ -7,7 +7,7 @@
 # Only this app host's own: what is on the network Aspire made for it, found by the hash Aspire names it with, and its
 # volumes. The platform's own app host runs a Floci too, on a network of its own, and what that one started is left
 # alone, even where it has the same names. The administrator's password is kept: it is a parameter in the app host's
-# user secrets.
+# user secrets. The image caches are kept too (ImageCache.cs): they hold what the next start would download again.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"

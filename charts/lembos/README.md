@@ -752,16 +752,19 @@ and its console on 4500.
 aspire start          # from the repository root; the dashboard link is printed
 ```
 
-| Resource         | What it does                                                                                                                                                                                          |
-|------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `floci-aws`      | The AWS account. It answers AWS's own names (`*.amazonaws.com`) from its own CA, and every name under `dev.localhost` with its own address, where its load balancers listen. Its state is on a volume |
-| `floci-aws-ui`   | Floci's console: the account's clusters, databases, buckets and records                                                                                                                               |
-| `mailpit`        | Where invitations, confirmations and password resets land                                                                                                                                             |
-| `admin-password` | The administrator's password, a parameter kept in the app host's user secrets                                                                                                                         |
-| `lembos-install` | Applies the install example to the account, then exits: every start applies the current module, example, chart and values. Its state is in the account's S3                                           |
+| Resource               | What it does                                                                                                                                                                                          |
+|------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `floci-aws`            | The AWS account. It answers AWS's own names (`*.amazonaws.com`) from its own CA, and every name under `dev.localhost` with its own address, where its load balancers listen. Its state is on a volume |
+| `floci-aws-ui`         | Floci's console: the account's clusters, databases, buckets and records                                                                                                                               |
+| `mailpit`              | Where invitations, confirmations and password resets land                                                                                                                                             |
+| `admin-password`       | The administrator's password, a parameter kept in the app host's user secrets                                                                                                                         |
+| `lembos-install`       | Applies the install example to the account, then exits: every start applies the current module, example, chart and values. Its state is in the account's S3                                           |
+| `image-cache-*`        | A pull-through cache for each registry the clusters pull from (Docker Hub, ghcr.io, quay.io, registry.k8s.io), on volumes a reset keeps                                                               |
+| `image-cache-clusters` | Points each cluster Floci starts at the caches, so an image crosses the network once                                                                                                                  |
 
 The first start takes about ten minutes, most of it pulling images. A later start plans no changes and finishes in
-about a minute.
+about a minute. After a reset, the clusters pull the images they pulled before from the caches, so a slow network
+costs only the first start.
 
 **How the install reaches the account.** `lembos-install` asks Floci's DNS and trusts Floci's CA, as a machine in a
 company trusts the company's own CA, so it reaches AWS's names as it would on AWS. The clusters Floci starts ask its DNS
@@ -810,8 +813,9 @@ aspire start                  # a new account, with Lembos installed from nothin
 
 On Windows, `scripts\lab-reset.cmd` does the same.
 
-The administrator's password is kept. The platform's own app host runs a Floci too; what that one started is left
-alone.
+The administrator's password is kept, and so are the image caches. To empty one, remove its volume after `aspire stop`,
+such as `docker volume rm lembos-deploy-images-ghcr`. The platform's own app host runs a Floci too; what that one
+started is left alone.
 
 ### When something is wrong
 

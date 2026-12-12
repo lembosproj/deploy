@@ -23,6 +23,9 @@ var mailpit = builder.AddMailPit("mailpit")
     .WithImageTag("v1.22.3")
     .WithLifetime(ContainerLifetime.Persistent);
 
+// The images every cluster pulls, cached across lab resets (ImageCache.cs).
+builder.AddImageCaches();
+
 // ── The account ──
 //
 // Floci runs EKS clusters, databases and caches as real containers. It answers AWS's own names (*.amazonaws.com), so

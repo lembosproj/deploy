@@ -1,0 +1,16 @@
+<Project Sdk="MSTest.Sdk">
+
+  <!--
+  The upgrade test: the lab installs the last release with the Northwind sample, the first check records what the
+  installation holds, the lab installs this checkout over it, and the second check finds nothing lost. run.sh runs
+  the whole of it; README.md says what each check proves.
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="KubernetesClient" />
+    <!-- The lab as the walkthrough reaches it: its cluster and the administrator's password. -->
+    <Compile Include="../Lembos.Deploy.Walkthrough/Quickstart.cs" Link="Quickstart.cs" />
+  </ItemGroup>
+
+</Project>

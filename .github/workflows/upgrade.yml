@@ -1,0 +1,101 @@
+name: Upgrade
+
+# An installation upgraded from the last release to the change under test keeps what it held. The lab installs the
+# newest release tag with the Northwind sample, which builds its sandbox environment in Floci's AWS account and holds
+# its production one for an approval. Then this checkout is applied over it, as a person upgrades. The checks compare,
+# through the API and a browser: the data, a session and a refresh token from before, every credential's and target's
+# check, and how each placement stands. A failure names each thing lost, or each workload that did not start, with
+# the end of its log.
+#
+# A pull request runs it when it moves the chart's appVersion, which is when the platform's migrations run; a week
+# without one runs it anyway, since what the lab downloads still moves. Like the walkthrough, it wants a runner with
+# room for the lab (4 CPUs, 16 GB), which vars.WALKTHROUGH_RUNNER names where GitHub's standard one has none.
+on:
+  pull_request:
+    paths:
+      - charts/lembos/Chart.yaml
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upgrade-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Chart.yaml also changes for a dependency or the chart's own description, which leave the platform as it was.
+  changed:
+    name: The platform's version moved
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.version.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: version
+        run: |
+          app_version() { sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p'; }
+          was="$(git show "origin/$GITHUB_BASE_REF:charts/lembos/Chart.yaml" | app_version)"
+          is="$(app_version < charts/lembos/Chart.yaml)"
+          if [ "$was" = "$is" ]; then
+            echo "::notice::The chart's appVersion is still $is. Nothing for the upgrade test to check."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "appVersion moves from $was to $is."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  upgrade:
+    name: Upgrade from the last release
+    needs: [changed]
+    # Skipped, the check job is a scheduled or manual run's: those always go ahead.
+    if: ${{ !cancelled() && (needs.changed.result == 'skipped' || needs.changed.outputs.run == 'true') }}
+    runs-on: ${{ vars.WALKTHROUGH_RUNNER || 'ubuntu-26.04' }}
+    # Two installs, the sample's builds between them, and the checks on each side.
+    timeout-minutes: 120
+    steps:
+      # The tags: run.sh upgrades from the newest one before this commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # As the walkthrough sets them up: the Aspire CLI the lab is run with, and the developer certificate Traefik
+      # serves, trusted in Chrome's own store as well as the system's.
+      - name: Aspire CLI and the developer certificate
+        run: |
+          npm install --global @microsoft/aspire-cli@17.0.1
+          sudo apt-get update -q && sudo apt-get install -y -q libnss3-tools
+          mkdir -p "$HOME/.pki/nssdb"
+          certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
+          aspire config set --global certificates.nssDbPaths "chromium=$HOME/.pki/nssdb"
+          aspire certs trust --non-interactive
+
+      - name: Upgrade the lab, and check that nothing was lost
+        run: aspire/Lembos.Deploy.Upgrade/run.sh
+
+      # What a failure is read from: the app host's own log. The recorded state holds a refresh token, so it stays
+      # on the runner.
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upgrade
+          path: ~/.aspire/logs
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stop the lab
+        if: always()
+        run: aspire stop || true

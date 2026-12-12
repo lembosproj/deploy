@@ -19,6 +19,8 @@ terraform/azure/examples/install/values.yaml
 terraform/azure/examples/install/*.tfvars
 terraform/aws/examples/install/values.yaml
 terraform/aws/examples/install/*.tfvars
+# The release the upgrade test installs first, written by aspire/Lembos.Deploy.Upgrade/run.sh.
+aspire/Lembos.Deploy.AppHost/lembos-install/override/
 
 .DS_Store
 .idea/

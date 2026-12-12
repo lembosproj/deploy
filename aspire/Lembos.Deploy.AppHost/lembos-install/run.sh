@@ -51,6 +51,18 @@ done
 
 # ── The example and its settings ──
 
+# The upgrade test (aspire/Lembos.Deploy.Upgrade) installs the last release first, and then this checkout over it. For
+# the first install it writes that release here: its example and module in deploy/, its settings in terraform.tfvars,
+# the published chart it names in chart.auto.tfvars.json. It writes values.yaml for both installs, the lab's values
+# with the sample on. The folder is git-ignored; without it, the lab installs this checkout with its own values.
+override=/settings/override
+source=/deploy
+settings=/settings/terraform.tfvars
+values=/values/values.aspire.yaml
+[ -d "$override/deploy" ] && source="$override/deploy"
+[ -f "$override/terraform.tfvars" ] && settings="$override/terraform.tfvars"
+[ -f "$override/values.yaml" ] && values="$override/values.yaml"
+
 # A fresh copy of this checkout on every start, its layout kept, so the example finds the module and the chart where
 # its paths say. What a person may have left beside the example in place is not copied.
 work=/lab/work
@@ -58,14 +70,15 @@ rm -rf "$work"
 mkdir -p "$work"
 rsync -a --exclude .terraform --exclude .terraform.lock.hcl --exclude '*.tfstate*' --exclude '*.tfvars' \
   --exclude '*.tfvars.json' --exclude '*_override.tf' --exclude /terraform/aws/examples/install/values.yaml \
-  /deploy/terraform /deploy/charts "$work"/
+  "$source/terraform" "$source/charts" "$work"/
 cd "$work/terraform/aws/examples/install"
 
-cp /settings/terraform.tfvars terraform.tfvars
+cp "$settings" terraform.tfvars
+[ -f "$override/chart.auto.tfvars.json" ] && cp "$override/chart.auto.tfvars.json" .
 umask 077
 
 # The administrator's password, the app host's admin-password parameter, in the values as a person would put it there.
-cp /values/values.aspire.yaml values.yaml
+cp "$values" values.yaml
 printf '\nsecrets:\n  identityAdminPassword: %s\n' "$(jq -n --arg password "$LAB_ADMIN_PASSWORD" '$password')" >> values.yaml
 
 # Traefik serves the developer certificate. The services trust it, for Identity's origin, and Floci's CA, for AWS's
