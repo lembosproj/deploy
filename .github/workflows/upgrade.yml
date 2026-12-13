@@ -7,11 +7,16 @@ name: Upgrade
 # check, and how each placement stands. A failure names each thing lost, or each workload that did not start, with
 # the end of its log.
 #
-# A pull request runs it when it moves the chart's appVersion, which is when the platform's migrations run; a week
-# without one runs it anyway, since what the lab downloads still moves. Like the walkthrough, it wants a runner with
-# room for the lab (4 CPUs, 16 GB), which vars.WALKTHROUGH_RUNNER names where GitHub's standard one has none.
+# A change that moves the chart's appVersion runs it, which is when the platform's migrations run: a pull request
+# before it merges, and a push to main, which is how appVersion has been moved so far. A week without one runs it
+# anyway, since what the lab downloads still moves. Like the walkthrough, it wants a runner with room for the lab
+# (4 CPUs, 16 GB), which vars.WALKTHROUGH_RUNNER names where GitHub's standard one has none.
 on:
   pull_request:
+    paths:
+      - charts/lembos/Chart.yaml
+  push:
+    branches: [main]
     paths:
       - charts/lembos/Chart.yaml
   schedule:
@@ -29,7 +34,7 @@ jobs:
   # Chart.yaml also changes for a dependency or the chart's own description, which leave the platform as it was.
   changed:
     name: The platform's version moved
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
@@ -39,9 +44,12 @@ jobs:
         with:
           fetch-depth: 0
       - id: version
+        env:
+          # A pull request is compared with the branch it merges into, a push with the commit main was at before it.
+          BEFORE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
         run: |
           app_version() { sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p'; }
-          was="$(git show "origin/$GITHUB_BASE_REF:charts/lembos/Chart.yaml" | app_version)"
+          was="$(git show "$BEFORE:charts/lembos/Chart.yaml" 2>/dev/null | app_version || true)"
           is="$(app_version < charts/lembos/Chart.yaml)"
           if [ "$was" = "$is" ]; then
             echo "::notice::The chart's appVersion is still $is. Nothing for the upgrade test to check."

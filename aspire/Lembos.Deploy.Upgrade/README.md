@@ -47,4 +47,5 @@ place of this checkout; the script removes the folder when it ends, and the next
 What the first check records goes to `artifacts/upgrade`, or to `UPGRADE_STATE`. It holds a refresh token for the
 lab's administrator, so keep it on the machine.
 
-The `Upgrade` workflow runs it on a pull request that moves the chart's `appVersion`, and every week.
+The `Upgrade` workflow runs it when the chart's `appVersion` moves, in a pull request or in a push to `main`, and every
+week.
