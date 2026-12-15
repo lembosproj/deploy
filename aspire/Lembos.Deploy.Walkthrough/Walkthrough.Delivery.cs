@@ -286,8 +286,8 @@ public sealed partial class Walkthrough
             return deployment?.Status.ReadyReplicas >= 1 && expected.All(names.Contains);
         });
 
-        // Its address, http://cart-service-default.sandbox.northwind.dev.localhost:4480, is not reached yet: Floci routes a
-        // load balancer only to NodePorts (floci#10361), and Auto Mode's are IP targets.
+        // Its address, http://cart-service-default.sandbox.northwind.dev.localhost:4480, is not reached yet: on k3s's own pod
+        // network, which the lab uses, Floci routes a load balancer only to NodePorts, and the Ingress's Service is ClusterIP.
 
         await _portal.GoAsync($"{component}?tab=activity", 2000);
         await _portal.ShotAsync("walkthrough-cart-service-released");

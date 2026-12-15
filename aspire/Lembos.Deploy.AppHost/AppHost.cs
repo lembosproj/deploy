@@ -35,7 +35,7 @@ builder.AddImageCaches();
 const string flociHost = "floci-aws-lembos." + domain;
 
 var floci = builder.AddFlociAws("floci-aws", 4566, defaultRegion: region)
-    .WithImageTag("2.6.0")
+    .WithImageTag("2.7.0")
     .WithLifetime(ContainerLifetime.Persistent)
     .WithDockerSocket()
     // Floci's own CA, not the developer certificate: only Floci's covers AWS's names, such as
