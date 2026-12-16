@@ -56,6 +56,9 @@ var floci = builder.AddFlociAws("floci-aws", 4566, defaultRegion: region)
     // Every container reaches a cluster's API at the Docker host's address, which Floci puts in the cluster's
     // certificate.
     .WithEnvironment("FLOCI_SERVICES_EKS_ENDPOINT_HOST", "172.17.0.1")
+    // Pods take addresses in their cluster's VPC, as with the VPC CNI on EKS. On k3s's own pod network a load balancer
+    // reaches only NodePorts, and the sample's Ingresses are backed by ClusterIP Services, so none of them answered.
+    .WithEnvironment("FLOCI_SERVICES_EKS_VPC_POD_NETWORK", "true")
     // The load balancer in front of Traefik. Not proxied: the browser and the services must use the same origin.
     .WithEndpoint(port: ingressHttps, targetPort: ingressHttps, name: "ingress-https", scheme: "tcp", isProxied: false)
     .WithEndpoint(port: servicesHttp, targetPort: 80, name: "services-http", scheme: "http", isProxied: false)

@@ -286,8 +286,25 @@ public sealed partial class Walkthrough
             return deployment?.Status.ReadyReplicas >= 1 && expected.All(names.Contains);
         });
 
-        // Its address, http://cart-service-default.sandbox.northwind.dev.localhost:4480, is not reached yet: on k3s's own pod
-        // network, which the lab uses, Floci routes a load balancer only to NodePorts, and the Ingress's Service is ClusterIP.
+        // Its own address, http://cart-service-default.sandbox.northwind.dev.localhost:4480, through the load balancer Floci
+        // made for its Ingress. /dependencies says whether it reaches what it is bound to: the cache. Dialled at 127.0.0.1
+        // with the name as the Host header, since not every resolver gives a *.localhost name the loopback address.
+        await UntilAsync("cart-service answers at its address and reaches the cache", async () =>
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            using var request = new HttpRequestMessage(HttpMethod.Get, "http://127.0.0.1:4480/dependencies");
+            request.Headers.Host = "cart-service-default.sandbox.northwind.dev.localhost";
+            using var response = await http.SendAsync(request);
+            var body = await response.Content.ReadAsStringAsync();
+
+            Progress($"   cart-service at its address: {(int)response.StatusCode} {body[..Math.Min(body.Length, 300)]}");
+
+            if (!response.IsSuccessStatusCode)
+                return false;
+
+            using var answer = JsonDocument.Parse(body);
+            return answer.RootElement.TryGetProperty("reachable", out var reachable) && reachable.GetBoolean();
+        });
 
         await _portal.GoAsync($"{component}?tab=activity", 2000);
         await _portal.ShotAsync("walkthrough-cart-service-released");
@@ -302,9 +319,9 @@ public sealed partial class Walkthrough
                 if (await done())
                     return;
             }
-            catch (HttpRequestException)
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException)
             {
-                // Not routed yet.
+                // Not routed yet, or the load balancer answered before the pod did.
             }
 
             await Task.Delay(TimeSpan.FromSeconds(10));
