@@ -1,5 +1,8 @@
 {
   "appHost": {
     "path": "aspire/Lembos.Deploy.AppHost/Lembos.Deploy.AppHost.csproj"
+  },
+  "sdk": {
+    "version": "17.0.2"
   }
 }
