@@ -123,6 +123,9 @@ data "aws_subnets" "lab_cluster" {
     values = [module.lembos.vpc_id]
   }
   tags = { "kubernetes.io/role/internal-elb" = "1" }
+
+  # Read once the subnets exist: the VPC's id is known before them.
+  depends_on = [module.lembos]
 }
 
 resource "aws_ec2_tag" "lab_public_load_balancers" {

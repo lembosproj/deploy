@@ -12,20 +12,21 @@ if [[ "${1:-}" == "--fresh" ]]; then
   "$repo/scripts/lab-reset.sh"
   (cd "$repo" && aspire start)
 
-  # Up when the chart's services are: the Portal answers by sending a browser to Identity.
-  # A runner installs more slowly than a laptop, so the wait is twice what a first start takes there.
-  # The install container exits 0 once every pod is ready, so it stops the wait only when it failed: a code other
-  # than 0, or no start at all. Polling on after that would only spend the rest of the 20 minutes.
+  # Up when the install has finished and the Portal answers by sending a browser to Identity. The Portal answers
+  # while the install still applies, and a sign-in then did not come back to the Portal, so both are waited for.
+  # A runner installs more slowly than a laptop, so the wait is twice what a first start takes there. An install that
+  # failed, with a code other than 0 or no start at all, ends the wait: polling on would only spend the 20 minutes.
   echo "Waiting for the platform to answer…"
   answered=""
   failed=""
   for _ in $(seq 1 240); do
-    code="$(curl -sk -o /dev/null -w '%{http_code}' https://portal.dev.localhost:4433/ || true)"
-    [[ "$code" == "302" ]] && { answered=1; break; }
     install="$(cd "$repo" && aspire describe lembos-install --format Json --non-interactive --nologo 2>/dev/null \
       | jq -r '(.resources[0] // .) | "\(.state) \(.exitCode // .properties["resource.exitCode"] // "")"' || true)"
     case "$install" in
       "FailedToStart "* | Exited\ [1-9]* | Finished\ [1-9]*) failed="$install"; break ;;
+      "Exited 0" | "Finished 0")
+        code="$(curl -sk -o /dev/null -w '%{http_code}' https://portal.dev.localhost:4433/ || true)"
+        [[ "$code" == "302" ]] && { answered=1; break; } ;;
     esac
     sleep 5
   done
