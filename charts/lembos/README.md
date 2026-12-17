@@ -769,7 +769,9 @@ costs only the first start.
 **How the install reaches the account.** `lembos-install` asks Floci's DNS and trusts Floci's CA, as a machine in a
 company trusts the company's own CA, so it reaches AWS's names as it would on AWS. The clusters Floci starts ask its DNS
 too, and the services trust its CA through `global.trustedCertificates`. Nothing in the module, the example or the
-chart is set for the emulator.
+chart is set for the emulator. The install adds one thing of its own to the account: it tags the cluster's private
+subnets for public load balancers too. Floci chooses a load balancer's subnets from the cluster's own subnets only,
+where AWS looks through the whole VPC.
 
 **Who else can reach it.** Floci publishes each cluster's API, and the account's other servers, on every interface of
 this machine: the install and the clusters reach them at Docker's host address, 172.17.0.1, and `lab-env.sh` and the

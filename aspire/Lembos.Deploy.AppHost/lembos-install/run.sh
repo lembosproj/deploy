@@ -5,6 +5,7 @@
 #
 # Only the way this machine reaches the account is the lab's own: Floci answers AWS's own names, and its CA is
 # trusted, as a company's CA is on its machines. Nothing in the module, the example or the chart knows it is Floci.
+# lab.tf, below, adds two subnet tags in the account where Floci differs from AWS.
 set -eu
 
 # ── The machine ──
@@ -108,6 +109,27 @@ terraform {
     region       = "$AWS_REGION"
     use_lockfile = true
   }
+}
+EOF
+
+# Floci chooses an EKS Auto Mode load balancer's subnets from the cluster's own subnets only, while AWS's load balancer
+# controller finds the tagged ones anywhere in the VPC. The module gives the cluster its private subnets, so Traefik's
+# internet-facing load balancer found none and its release timed out. The lab's account tags those subnets for public
+# load balancers as well; the module and the example are left as an install in AWS runs them.
+cat > lab.tf <<'EOF'
+data "aws_subnets" "lab_cluster" {
+  filter {
+    name   = "vpc-id"
+    values = [module.lembos.vpc_id]
+  }
+  tags = { "kubernetes.io/role/internal-elb" = "1" }
+}
+
+resource "aws_ec2_tag" "lab_public_load_balancers" {
+  count       = var.zones
+  resource_id = data.aws_subnets.lab_cluster.ids[count.index]
+  key         = "kubernetes.io/role/elb"
+  value       = "1"
 }
 EOF
 
