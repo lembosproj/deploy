@@ -771,6 +771,10 @@ company trusts the company's own CA, so it reaches AWS's names as it would on AW
 too, and the services trust its CA through `global.trustedCertificates`. Nothing in the module, the example or the
 chart is set for the emulator.
 
+**Who else can reach it.** Floci publishes each cluster's API, and the account's other servers, on every interface of
+this machine: the install and the clusters reach them at Docker's host address, 172.17.0.1, and `lab-env.sh` and the
+walkthrough at 127.0.0.1. Other machines on your network can reach them too, so run the lab on a network you trust.
+
 ### Sign in
 
 | What          | Where                                             |

@@ -56,6 +56,12 @@ var floci = builder.AddFlociAws("floci-aws", 4566, defaultRegion: region)
     // Every container reaches a cluster's API at the Docker host's address, which Floci puts in the cluster's
     // certificate.
     .WithEnvironment("FLOCI_SERVICES_EKS_ENDPOINT_HOST", "172.17.0.1")
+    // Floci publishes a cluster's API only as widely as its own port, which Aspire publishes on 127.0.0.1, and
+    // containers can't reach that. 172.17.0.1 alone would cut this machine off, and scripts/lab-env.sh and the
+    // walkthrough reach the API from here, so every interface, as before Floci 2.7.0. Floci refuses any address but
+    // loopback without the second setting.
+    .WithEnvironment("FLOCI_DOCKER_PUBLISHED_PORT_BIND_ADDRESS", "0.0.0.0")
+    .WithEnvironment("FLOCI_SECURITY_ALLOW_UNSAFE_NETWORK_EXPOSURE", "true")
     // Pods take addresses in their cluster's VPC, as with the VPC CNI on EKS. On k3s's own pod network a load balancer
     // reaches only NodePorts, and the sample's Ingresses are backed by ClusterIP Services, so none of them answered.
     .WithEnvironment("FLOCI_SERVICES_EKS_VPC_POD_NETWORK", "true")
