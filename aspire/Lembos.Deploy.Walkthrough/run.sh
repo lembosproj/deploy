@@ -16,6 +16,12 @@ diagnose() {
   if [[ -n "$cluster" ]]; then
     echo "── The lab's pods" >&2
     docker exec "$cluster" kubectl get pods -A -o wide >&2 || true
+    # A pod that cannot resolve the cluster's own names: CoreDNS answers them from the API, which it may not reach.
+    echo "── Cluster names from Traefik's pod" >&2
+    docker exec "$cluster" kubectl -n traefik exec deploy/traefik -- \
+      sh -c 'nslookup lembos-temporal.lembos.svc.cluster.local; nslookup kubernetes.default.svc.cluster.local' >&2 || true
+    echo "── CoreDNS" >&2
+    docker exec "$cluster" kubectl -n kube-system logs deploy/coredns --tail=40 >&2 || true
     echo "── The lab's latest events" >&2
     docker exec "$cluster" kubectl get events -A --sort-by=.lastTimestamp 2>/dev/null | tail -40 >&2 || true
     for pod in $(docker exec "$cluster" kubectl get pods -n lembos --no-headers 2>/dev/null |
