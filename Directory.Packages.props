@@ -20,5 +20,6 @@
 
   <ItemGroup Label="Tests">
     <PackageVersion Include="Microsoft.Playwright" Version="1.66.1" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>
