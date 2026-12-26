@@ -62,7 +62,7 @@ jobs:
 
       # The chart names these by default; publishing it before they exist would publish a chart that cannot
       # pull what it installs. Anonymous on purpose: a cluster pulls them without credentials too.
-      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
         if: steps.next.outputs.version != ''
       - name: Platform images and contract exist
         if: steps.next.outputs.version != ''
@@ -135,7 +135,7 @@ jobs:
       # rebuild.
       - id: site-token
         if: steps.next.outputs.version != '' && vars.LEMBOS_APP_CLIENT_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.LEMBOS_APP_CLIENT_ID }}
           private-key: ${{ secrets.LEMBOS_APP_PRIVATE_KEY }}
