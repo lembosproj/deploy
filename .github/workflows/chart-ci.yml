@@ -126,7 +126,7 @@ jobs:
       # added, or renamed, cannot sit unknown to the chart: scripts/sync-platform-schema.sh refreshes the copy.
       # A release that published no contract has nothing to compare, which is said rather than failed; the
       # chart's own release fails on it, below.
-      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
       - name: Compare the platform contract
         run: |
           version="$(yq '.appVersion' charts/lembos/Chart.yaml)"
