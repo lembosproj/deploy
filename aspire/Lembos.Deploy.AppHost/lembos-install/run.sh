@@ -5,7 +5,7 @@
 #
 # Only the way this machine reaches the account is the lab's own: Floci answers AWS's own names, and its CA is
 # trusted, as a company's CA is on its machines. Nothing in the module, the example or the chart knows it is Floci.
-# lab.tf, below, adds two subnet tags in the account where Floci differs from AWS.
+# lab.tf and lab_override.tf, below, hold what the lab needs where Floci differs from AWS.
 set -eu
 
 # ── The machine ──
@@ -133,6 +133,18 @@ resource "aws_ec2_tag" "lab_public_load_balancers" {
   resource_id = data.aws_subnets.lab_cluster.ids[count.index]
   key         = "kubernetes.io/role/elb"
   value       = "1"
+}
+EOF
+
+# Floci builds its EBS driver the first time a cluster needs it, and volumes wait about four minutes for it. Loki and
+# Tempo would spend most of Helm's five minutes waiting. An account in AWS has the driver from the start.
+cat > lab_override.tf <<'EOF'
+resource "helm_release" "loki" {
+  timeout = 900
+}
+
+resource "helm_release" "tempo" {
+  timeout = 900
 }
 EOF
 
