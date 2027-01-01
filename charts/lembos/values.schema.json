@@ -466,6 +466,27 @@
           },
           "additionalProperties": false
         },
+        "documentation": {
+          "type": "object",
+          "properties": {
+            "maxPages": {
+              "type": "integer"
+            },
+            "maxPageMegabytes": {
+              "type": "integer"
+            },
+            "maxImageMegabytes": {
+              "type": "integer"
+            },
+            "maxFolderMegabytes": {
+              "type": "integer"
+            },
+            "searchLanguage": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
         "sampleData": {
           "type": "object",
           "properties": {

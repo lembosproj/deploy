@@ -201,6 +201,22 @@ platform:
     # off; a person can still ask for a check on the placement's page.
     interval: "06:00:00"
 
+  # An entity's documentation, read from a folder of Markdown in its team's repository. A folder over any of the limits
+  # is not read: the read says which limit, and the documentation read before stays.
+  documentation:
+    # -- How many Markdown pages a folder may hold.
+    maxPages: 500
+    # -- How large one page may be, in megabytes.
+    maxPageMegabytes: 2
+    # -- How large one image may be, in megabytes.
+    maxImageMegabytes: 5
+    # -- How large a folder's pages and images may be together, in megabytes.
+    maxFolderMegabytes: 50
+    # -- The language documentation is searched in: a Postgres text search configuration such as english, german or
+    # french, which finds a word's other forms, or simple, which finds a word only as it is written, for documentation
+    # in several languages. Changed, every page is indexed again on the Orchestrator's next start.
+    searchLanguage: english
+
   sampleData:
     # -- Seed the Northwind Retail Group sample, once, to try the platform with. Turning it off later removes nothing.
     enabled: false

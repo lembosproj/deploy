@@ -84,6 +84,15 @@ since the pod signs in as its own identity.
 {{- /* Which placements are due a drift check: this service decides, and the Worker's sweep asks it (ADR005). */ -}}
 {{- $_ := set $settings "Drift" (dict "Interval" .Values.platform.drift.interval) -}}
 
+{{- /* How much of a documentation folder a read takes, and the language search reads it in: this service holds both (ADR021). */ -}}
+{{- $documentation := .Values.platform.documentation -}}
+{{- $_ := set $settings "Documentation" (dict
+  "MaxPages" $documentation.maxPages
+  "MaxPageMegabytes" $documentation.maxPageMegabytes
+  "MaxImageMegabytes" $documentation.maxImageMegabytes
+  "MaxFolderMegabytes" $documentation.maxFolderMegabytes
+  "SearchLanguage" $documentation.searchLanguage) -}}
+
 {{- /*
 Each caller's windows, for callers outside the platform, and the clients an operator has left out of them.
 */ -}}

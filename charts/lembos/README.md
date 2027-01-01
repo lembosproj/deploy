@@ -567,6 +567,10 @@ refuses more than one replica on a volume unless `transcripts.simple.persistence
 How long transcripts are kept is `platform.transcripts.retention`, and audit entries `platform.audit.retention` and
 `keepPerEntity`; the platform's configuration docs say what the audit table costs.
 
+The same store keeps the documentation the platform reads from teams' repositories (ADR021), under `documentation/`.
+Retention does not remove it: a new read replaces it, and removing the source removes it. How much of a folder is read,
+and the language it is searched in, are `platform.documentation`.
+
 ## Grafana dashboards
 
 [`dashboards/`](./dashboards) holds the platform's Grafana dashboards, and the chart can ship them:
