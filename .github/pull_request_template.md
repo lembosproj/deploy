@@ -5,8 +5,6 @@ What changes, and why. Give the pull request a conventional title (`feat:`, `fix
 `chore:`) followed by a clear description: on a squash merge the title is the commit, and its prefix decides whether
 the chart is released. A breaking change says `BREAKING CHANGE:` in the commit body's footer.
 
-- [ ] **CLA Signed**: I have read and agree to the [Lembos Contributor License Agreement](https://github.com/lembosproj/deploy/blob/main/CLA.md) and I understand that my contributions are licensed under the terms of the Project.
-
 ## Related issues
 
 - Resolves #...
