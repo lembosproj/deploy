@@ -398,14 +398,15 @@ to another, which starts it again.
 Every window is a fixed one, counted by each replica for itself, and set as `{permitLimit, window}` with the
 window a .NET TimeSpan (`"00:01:00"`). A caller over one is answered `429` with `Retry-After`.
 
-**The Orchestrator limits callers outside the platform.** A script or the CLI signed in as somebody, a pipeline using
-a team's service account, an integration somebody built — each principal has a window of query cost and of changes,
-whichever client it calls through. The Portal acting for the person at the keyboard, its
-watcher, and the Worker's service accounts are the platform and are not limited. An integration you have sized and
-trust goes in `orchestrator.rateLimit.exemptClients` by client id. The Orchestrator's refusal is also a GraphQL error
-with the code `RATE_LIMITED` and a `retryAfter` in seconds, so a client that reads only the body can back off. Requests
-from one address that are answered `401` have a window too, and an address that has spent it is refused before its
-next token reaches Identity.
+**The Orchestrator limits callers outside the platform.** A script or the CLI signed in as somebody, a pipeline using a
+team's service account, an integration somebody built — each principal has a window of query cost and of changes,
+whichever client it calls through. The Portal acting for the person at the keyboard, its watcher, and the Worker's
+service accounts are the platform and are not limited. An AI agent acting for a person is limited, and its requests are
+counted apart from that person's own. An integration you have sized and trust goes in
+`orchestrator.rateLimit.exemptClients` by client id. The Orchestrator's refusal is also a GraphQL error with the code
+`RATE_LIMITED` and a `retryAfter` in seconds, so a client that reads only the body can back off. Requests from one
+address that are answered `401` have a window too, and an address that has spent it is refused before its next token
+reaches Identity.
 
 **The Portal and Identity limit addresses** on the paths a browser can loop over: signing in and opening a circuit on
 the Portal, and the credential paths on Identity, whose token endpoint also budgets each client from wherever it calls.
@@ -415,6 +416,7 @@ session refreshes through one client from the Portal's few addresses. Successful
 | Value                                      | Default     | Meaning                                                                   |
 |--------------------------------------------|-------------|---------------------------------------------------------------------------|
 | `orchestrator.rateLimit.queryCost`         | 300000 / 1m | Summed field cost of a caller's queries, each at least 100; at least 5000 |
+| `orchestrator.rateLimit.agentQueryCost`    | 150000 / 1m | The same for an AI agent, for each person it acts for; at least 5000      |
 | `orchestrator.rateLimit.mutations`         | 120 / 1m    | Changes a caller makes, counted by root field                             |
 | `orchestrator.rateLimit.unauthenticated`   | 60 / 1m     | Requests from one address answered 401                                    |
 | `orchestrator.rateLimit.exemptClients`     | none        | Client ids left out of the windows above                                  |

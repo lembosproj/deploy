@@ -544,6 +544,8 @@ orchestrator:
     # -- What a caller's queries may cost: their summed field cost, each query charged at least 100. At least 5000,
     # the most one query may cost.
     queryCost: {permitLimit: 300000, window: "00:01:00"}
+    # -- The same for an AI agent, for each person it acts for, counted apart from that person's own. At least 5000.
+    agentQueryCost: {permitLimit: 150000, window: "00:01:00"}
     # -- Changes, counted by root field.
     mutations: {permitLimit: 120, window: "00:01:00"}
     # -- Requests from one address answered 401. An address that has spent it is refused before its next token is
