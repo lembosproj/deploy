@@ -1,5 +1,11 @@
 # Lembos deploy
 
+[![Chart](https://github.com/lembosproj/deploy/actions/workflows/chart-ci.yml/badge.svg?branch=main)](https://github.com/lembosproj/deploy/actions/workflows/chart-ci.yml)
+[![Terraform](https://github.com/lembosproj/deploy/actions/workflows/terraform-ci.yml/badge.svg?branch=main)](https://github.com/lembosproj/deploy/actions/workflows/terraform-ci.yml)
+[![Release](https://github.com/lembosproj/deploy/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/lembosproj/deploy/actions/workflows/release.yml)
+[![Walkthrough](https://github.com/lembosproj/deploy/actions/workflows/walkthrough.yml/badge.svg?branch=main)](https://github.com/lembosproj/deploy/actions/workflows/walkthrough.yml)
+[![Upgrade](https://github.com/lembosproj/deploy/actions/workflows/upgrade.yml/badge.svg?branch=main)](https://github.com/lembosproj/deploy/actions/workflows/upgrade.yml)
+
 Installs [Lembos](https://github.com/lembosproj/platform), the Internal Developer Platform. The platform repository
 builds and publishes the images; this one installs them.
 
