@@ -157,8 +157,8 @@ jobs:
   # Dependabot's minor and patch updates merge themselves once the chart validates and the app host builds, or
   # once the job a change did not concern is skipped. Majors wait for a person: they are the kind that needs
   # reading. Merging here, after both jobs, rather than with GitHub's auto-merge, means nothing merges unvalidated
-  # even if no branch rule requires the checks. An update that concerns neither job — the markdownlint or CLA
-  # workflows — is not merged here, and waits for a person too.
+  # even if no branch rule requires the checks. An update that concerns neither job — the markdownlint
+  # workflow — is not merged here, and waits for a person too.
   dependabot:
     name: Merge Dependabot update
     needs: [changes, validate, apphost]

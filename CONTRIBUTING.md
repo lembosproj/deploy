@@ -1,15 +1,15 @@
 # Contributing to Lembos deploy
 
 Thank you for your interest in contributing to Lembos! Contributions are made under our
-[Contributor License Agreement (CLA)](./CLA.md): when you open a pull request, you agree to its terms.
+[Contributor License Agreement (CLA)](./CLA.md). CLA assistant comments on your first pull request with a link to sign
+it, once for every Lembos repository, and the `license/cla` check passes when you have.
 
 ## How to contribute
 
 1. Fork the repository and create your branch.
 2. Run the same checks as CI (below).
 3. Open a pull request with a conventional title prefix (`feat:`, `fix:`, `docs:`, `chore:` and so on), because the
-   prefix decides whether the chart is released. Fill in the template, and tick **CLA Signed**: the `CLA Enforcement`
-   check fails without it.
+   prefix decides whether the chart is released. Fill in the template.
 
 Small fixes, such as a typo, need no issue first.
 
