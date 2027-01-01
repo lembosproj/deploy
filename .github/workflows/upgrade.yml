@@ -90,6 +90,10 @@ jobs:
           aspire config set --global certificates.nssDbPaths "chromium=$HOME/.pki/nssdb"
           aspire certs trust --non-interactive
 
+      # As the walkthrough loads it: without it, the lab's pods do not reach the cluster's DNS.
+      - name: Packet filtering on bridges
+        run: sudo modprobe br_netfilter
+
       - name: Upgrade the lab, and check that nothing was lost
         run: aspire/Lembos.Deploy.Upgrade/run.sh
 
