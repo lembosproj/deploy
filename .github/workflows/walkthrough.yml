@@ -83,6 +83,13 @@ jobs:
           aspire certs trust --non-interactive
           certutil -d "sql:$HOME/.pki/nssdb" -L
 
+      # The lab's pods share one bridge, and a Service's address is translated by the packet filter. Without this module
+      # an answer between two pods crosses the bridge unfiltered and arrives from the pod's own address, not the
+      # Service's, so it is dropped: no pod reached the cluster's DNS. A runner does not load the module, and k3s, in a
+      # container, cannot; k3s turns the filtering on once the module is there.
+      - name: Packet filtering on bridges
+        run: sudo modprobe br_netfilter
+
       - name: The walkthrough, on a fresh lab
         run: aspire/Lembos.Deploy.Walkthrough/run.sh --fresh
 

@@ -750,6 +750,9 @@ service validates (`global.publicPort`); 443 is Floci's, where it answers AWS's 
 and its console on 4500.
 `kubectl` is optional, for looking inside; [Sign in](#sign-in) shows how to point it at the cluster.
 
+On Linux, load the kernel's bridge filter first, with `sudo modprobe br_netfilter`. Without it, the pods do not reach the
+cluster's DNS, and the Worker never starts.
+
 ### Start
 
 ```shell
