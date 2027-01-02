@@ -4,7 +4,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     <AspireVersion>17.0.2</AspireVersion>
-    <CommunityToolkitAspireVersion>17.0.0</CommunityToolkitAspireVersion>
+    <CommunityToolkitAspireVersion>17.0.2</CommunityToolkitAspireVersion>
   </PropertyGroup>
 
   <ItemGroup Label="Aspire">
